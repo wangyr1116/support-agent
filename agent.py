@@ -18,7 +18,7 @@ def run_agent(question):
     if not api_key:
         return {"ok": False, "data": None, "error": "未找到DEEPSEEK_API_KEY", "tool_calls": tool_history}
 
-    # 后面保留现有 payload 和循环
+
     payload = {
         "model": "deepseek-flash",
         "thinking": {"type": "disabled"},
@@ -48,7 +48,7 @@ def run_agent(question):
     ),
 },
         ],
-        "tools": TOOL_SPECS,  # 填空1：已有的工具说明列表
+        "tools": TOOL_SPECS,
         "max_tokens": 1024,
     }
 
@@ -83,12 +83,12 @@ def run_agent(question):
         if not isinstance(choices, list) or not choices:
             return {"ok": False, "data": None, "error": "模型响应缺少有效choices", "tool_calls": tool_history}
 
-        choice = choices[0]  # 填空1：取第一个候选
+        choice = choices[0]
 
         if not isinstance(choice, dict):
             return {"ok": False, "data": None, "error": "模型候选必须是对象", "tool_calls": tool_history}
 
-        message = choice.get("message")  # 填空2：候选中的消息字段
+        message = choice.get("message")
 
         if not isinstance(message, dict):
             return {"ok": False, "data": None, "error": "模型响应缺少有效message", "tool_calls": tool_history}
@@ -103,7 +103,7 @@ def run_agent(question):
             if not isinstance(answer, str) or not answer.strip():
                 return {"ok": False, "data": None, "error": "模型未返回有效回答", "tool_calls": tool_history}
 
-            return {"ok": True, "data": answer, "error": None, "tool_calls": tool_history}  # 填空1
+            return {"ok": True, "data": answer, "error": None, "tool_calls": tool_history}
 
         if round_no == max_rounds:
             return {"ok": False, "data": None, "error": "达到模型请求轮数上限，任务尚未完成", "tool_calls": tool_history}

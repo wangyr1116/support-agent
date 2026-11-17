@@ -18,12 +18,12 @@ def get_ticket(ticket_id):
     if not isinstance(ticket_id, str):
         return {"ok": False, "data": None, "error": "工单编号必须是字符串"}
 
-    ticket_id = ticket_id.strip()  # 填空1：去掉字符串两端空白
+    ticket_id = ticket_id.strip()
 
     if not ticket_id:
         return {"ok": False, "data": None, "error": "工单编号不能为空"}
 
-    ticket = MOCK_TICKETS.get(ticket_id)  # 填空2：按键取值，不存在时返回None
+    ticket = MOCK_TICKETS.get(ticket_id)
 
     if ticket is None:
         return {"ok": False, "data": None, "error": "工单不存在"}

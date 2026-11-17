@@ -61,8 +61,8 @@ if __name__ == "__main__":
                 }
                 print("模拟模型请求次数：", mock_post.call_count)
                 print("实际工具执行次数：", tracked_tool.call_count)
-                assert mock_post.call_count == 4  # 填空1 大模型调用最多4次
-                assert tracked_tool.call_count == 3  # 填空2 工具调用轮数最多3轮    
+                assert mock_post.call_count == 4
+                assert tracked_tool.call_count == 3
                 print("轮数上限验证通过")
     responses = [make_response(n) for n in range(1, 3)]
 

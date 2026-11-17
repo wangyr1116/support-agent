@@ -53,6 +53,6 @@ if __name__ == "__main__":
                     "error": None,
                     "tool_calls": [],
                 }
-                assert mock_post.call_count == 1  # 填空：请求了几次？
+                assert mock_post.call_count == 1
                 mock_tool.assert_not_called()
                 print("正常回答返回值验证通过")

@@ -8,11 +8,11 @@ def execute_tool_call(name, arguments_json):
         return {"ok": False, "data": None, "error": "工具参数文本必须是字符串"}
 
     try:
-        arguments = json.loads(arguments_json)  # 填空1：解析JSON文本
+        arguments = json.loads(arguments_json)
     except json.JSONDecodeError:
         return {"ok": False, "data": None, "error": "工具参数不是有效JSON"}
 
-    return dispatch_tool(name, arguments)  # 填空2：传入解析后的值
+    return dispatch_tool(name, arguments)
 
 
 if __name__ == "__main__":
