@@ -1,11 +1,11 @@
 from inspect import signature
 from tools import get_ticket, search_docs, list_tickets
-
+from ticket_mcp_client import query_ticket_sync, list_tickets_sync
 
 TOOL_FUNCTIONS = {
-    "get_ticket": get_ticket,
+    "get_ticket":  query_ticket_sync,
     "search_docs": search_docs,
-    "list_tickets": list_tickets,
+    "list_tickets": list_tickets_sync
 }
 
 

@@ -2,7 +2,7 @@
 
 基于 DeepSeek Tool Calling 的只读技术支持助手原型：用自然语言查询虚构工单，并通过独立的 [RAG QA System](https://github.com/wangyr1116/rag-qa-system) 检索 FastAPI 文档。
 
-**Python 3.13+ · FastAPI · requests · Tool Calling · unittest.mock**
+**Python 3.13+ · FastAPI · Tool Calling · MCP · SQLite · unittest.mock**
 
 ## 功能演示
 
@@ -24,9 +24,10 @@ flowchart LR
     U[网页或终端输入] --> A[run_agent]
     A --> M[DeepSeek 决策]
     M --> J[JSON 解析与白名单分发]
-    J --> T[虚构工单字典]
+    J --> T[MCP 工单工具子进程]
+    T --> D[只读 SQLite 查询]
     J --> R[RAG search 接口]
-    T --> H[记录结果并追加 tool 消息]
+    D --> H[记录结果并追加 tool 消息]
     R --> H
     H --> M
     M --> F[最终回答与工具记录]
@@ -44,6 +45,7 @@ cd support-agent
 python -m venv .venv
 .venv\Scripts\activate
 python -m pip install -e ".[test]"
+python init_ticket_db.py
 set "DEEPSEEK_API_KEY=your-api-key"
 python -m uvicorn api:app --host 127.0.0.1 --port 8001 --reload
 ```
@@ -51,6 +53,8 @@ python -m uvicorn api:app --host 127.0.0.1 --port 8001 --reload
 访问 <http://127.0.0.1:8001/> 或 <http://127.0.0.1:8001/docs>。示例按钮只填入问题；提交非空问题通常调用付费模型 API。也可运行 `python agent.py` 使用终端。
 
 密钥只放本地环境变量，代码不自动读取 `.env`。依赖尚未完整锁定，不保证不同安装时间得到相同版本。
+
+初始化脚本生成本地 `tickets.db`。工单查询由客户端通过 stdio 启动 MCP 子进程，服务端以只读模式查询 SQLite，支持按编号和按状态筛选。初始化后可执行 `python ticket_mcp_client.py` 单独验证工单查询。
 
 ### 资料检索：另启 RAG 服务
 
@@ -118,11 +122,14 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 ```bat
 python test_agent_answer.py
+python test_agent_workflow.py
 python test_round_limit.py
 python test_api.py
 ```
 
 `unittest.mock` 替换模型请求，不需要真实密钥或启动 RAG，不产生模型调用费用。上限测试仍执行真实的本地虚构工单函数。覆盖正常回答、部分畸形外层响应、两种执行上限，以及接口调用参数和返回值。
+
+`test_agent_workflow.py` 同时模拟模型和 RAG 的 HTTP 响应，实际运行工具分发与结果回传。它检查三轮流程中的工单、检索参数、工具调用 ID，以及 RAG 成功、超时、HTTP 错误和无效 JSON 时的结构化结果。
 
 部分 Starlette/httpx 版本组合可能出现弃用提示；完整依赖未锁定，兼容性以实际环境为准。场景与证据边界见 [验证记录](docs/validation.md)。
 
@@ -141,4 +148,4 @@ python test_api.py
 
 学习原型，展示页面由 AI 辅助编写。不声明生产可用或自主故障恢复。
 
-尚无认证授权、持久化工单、跨任务记忆、MCP、并发性能测试或生产部署验证。提示词不能保证抵抗注入。候选来源需要人工核对语义支持，不能从通用 422 文档推断某张工单的实际根因。
+尚无认证授权、工单写入、跨任务记忆、并发性能测试或生产部署验证。提示词不能保证抵抗注入。候选来源需要人工核对语义支持，不能从通用 422 文档推断某张工单的实际根因。

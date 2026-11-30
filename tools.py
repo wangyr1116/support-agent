@@ -1,3 +1,8 @@
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+DB_PATH = Path(__file__).resolve().with_name("tickets.db")
 import requests
 # 全部是虚构工单，仅用于学习。
 MOCK_TICKETS = {
@@ -22,13 +27,16 @@ def get_ticket(ticket_id):
 
     if not ticket_id:
         return {"ok": False, "data": None, "error": "工单编号不能为空"}
+    # mode=ro 以只读方式打开文件。with 结束时关闭连接。
+    with closing(sqlite3.connect(f"{DB_PATH.as_uri()}?mode=ro", uri=True)) as connection:
+        row = connection.execute(
+            "SELECT ticket_id, title, status FROM tickets WHERE ticket_id = ?",
+            (ticket_id,),
+        ).fetchone()
 
-    ticket = MOCK_TICKETS.get(ticket_id)
-
-    if ticket is None:
+    if row is None:
         return {"ok": False, "data": None, "error": "工单不存在"}
-
-    return {"ok": True, "data": ticket, "error": None}
+    return {"ok": True, "data": {"ticket_id": row[0], "title": row[1], "status": row[2]}, "error": None}
 def list_tickets(status):
     if not isinstance(status, str):
         return {"ok": False, "data": None, "error": "工单状态必须是字符串"}
@@ -38,7 +46,13 @@ def list_tickets(status):
     if not status:
         return {"ok": False, "data": None, "error": "工单状态不能为空"}
 
-    tickets = [ticket for ticket in MOCK_TICKETS.values() if ticket["status"] == status]
+    with closing(sqlite3.connect(f"{DB_PATH.as_uri()}?mode=ro", uri=True)) as connection:
+        rows = connection.execute(
+            "SELECT ticket_id, title, status FROM tickets WHERE status = ? ORDER BY ticket_id",
+            (status,),
+        ).fetchall()
+    tickets = [{"ticket_id": row[0], "title": row[1], "status": row[2]} for row in rows]
+
 
     return {"ok": True, "data": tickets, "error": None}
 
