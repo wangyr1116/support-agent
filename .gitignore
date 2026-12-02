@@ -1,6 +1,7 @@
 # 本地 Python 环境
 .venv/
 /tickets.db
+/agent_tasks.db
 
 # Python 缓存与安装生成文件
 __pycache__/

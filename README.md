@@ -72,6 +72,10 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 ## 接口与结果
 
+`POST /ticket-tasks` 接收 `{"ticket_id": "T1001"}`，按固定顺序查询工单、保存检查点并按标题检索资料。检索超时时，响应保留已确认的工单和 `task_id`。用 `POST /ticket-tasks/{task_id}/resume` 可以从检索阶段继续。检索成功后任务标记为完成，再次恢复会返回「任务已完成」。检查点写入本地 `agent_tasks.db`。
+
+首次检索超时后，剩余预算达到门槛才重试一次。HTTP 超时用于控制连接和读取等待，检索预算用于决定是否重试。
+
 `POST /ask` 请求：
 
 ```json

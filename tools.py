@@ -57,7 +57,7 @@ def list_tickets(status):
     return {"ok": True, "data": tickets, "error": None}
 
 
-def search_docs(question, top_k=3):
+def search_docs(question, top_k=3, *, timeout_seconds=30):
     if not isinstance(question, str):
         return {"ok": False, "data": None, "error": "问题必须是字符串"}
 
@@ -74,7 +74,7 @@ def search_docs(question, top_k=3):
         response = requests.post(
             "http://127.0.0.1:8000/search",
             json=payload,
-            timeout=30,
+            timeout=timeout_seconds,
         )
         response.raise_for_status()
         data = response.json()

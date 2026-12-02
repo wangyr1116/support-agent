@@ -18,8 +18,15 @@ async def call_ticket_tool(tool_name: str, arguments: dict):
             await session.initialize()
             listed = await session.list_tools()
             print("工具列表", [tool.name for tool in listed.tools])
-            result = await session.call_tool(tool_name, arguments)
+            try:
+                async with asyncio.timeout(3):
+                    result = await session.call_tool(tool_name, arguments)
+            except asyncio.TimeoutError:
+                return {"ok": False, "data": None, "error": "MCP工单工具执行超时"}
+            if result.isError:
+                return {"ok": False, "data": None, "error": "MCP工单工具执行失败"}
             return result.structuredContent
+
 
 
 def query_ticket_sync(ticket_id: str):
