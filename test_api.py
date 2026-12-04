@@ -58,15 +58,23 @@ if __name__ == "__main__":
                 with patch.object(task_workflow, "search_docs", side_effect=[timeout, timeout, success]) as search:
                     created = client.post("/ticket-tasks", json={"ticket_id": "T1001"})
                     assert created.status_code == 200
-                    first = created.json()
+                    draft = created.json()
+                    assert draft["status"] == "waiting_for_detail"
+                    search.assert_not_called()
+                    task_url = f"/ticket-tasks/{draft['task_id']}"
+                    detail = {"detail": "body.email: Field required"}
+                    submitted = client.post(f"{task_url}/detail", json=detail)
+                    assert submitted.status_code == 200
+                    first = submitted.json()
                     assert first["error"] == timeout["error"]
                     assert first["ticket"]["status"] == "处理中"
                     assert client.post("/ticket-tasks/unknown/resume").json() == missing.json()
 
-                    resume_url = f"/ticket-tasks/{first['task_id']}/resume"
+                    resume_url = f"{task_url}/resume"
                     resumed = client.post(resume_url)
                     assert resumed.status_code == 200 and resumed.json()["data"] == success["data"]
                     assert client.post(resume_url).json()["error"] == "任务已完成"
                     assert ticket_tool.call_count == 1 and search.call_count == 3
+                    assert all(detail["detail"] in call.args[0] for call in search.call_args_list)
 
     print("空库恢复、首次超时、继续检索和完成后再次恢复验证通过")

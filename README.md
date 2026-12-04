@@ -6,6 +6,48 @@
 
 ## 功能演示
 
+### 工单排障 Workflow
+
+在首页用 `T1001` 开始排障。任务进入「待补报错详情」后，刷新页面仍会打开原会话。提交示例详情 `body.email: Field required`，即可检索相关资料。拿到候选后可生成排查建议，页面会保存建议并显示「待复测」。
+
+若复测仍有报错，点「问题仍存在」，输入本次尝试和新现象。系统将上一轮建议、证据和复测结果保存在同一会话，并带上新反馈继续检索。复测通过后点「确认已解决」，历史仍可查看。同一工单的不同排障会话可在左栏单独选择。
+
+实际使用时，检索需启动本地 RAG，生成建议需配置模型 API Key。浏览器回归验证使用真实 MCP 和 SQLite，检索与生成使用固定响应，覆盖刷新找回、会话切换、复测续办和确认解决。
+
+下图展示三条独立会话：T1001 的两次排障，以及已确认解决的 T1002。切回 T1001 的第一次排障并刷新，仍可展开该会话的旧建议和复测记录。
+
+![多条排障会话与刷新后找回的历史](docs/images/ticket-session-list.png)
+
+下面两张图展示复测前后的进度。左图对应「问题仍存在」后刷新页面，原建议仍在。右图对应提交新现象后再次刷新，上一轮记录可展开，新一轮已有候选资料。
+
+| 刷新后继续补充复测结果 | 提交后保留历史并进入下一轮 |
+| --- | --- |
+| ![待补复测结果，保留原建议](docs/images/ticket-retest-waiting.png) | ![上一轮排查记录和新一轮候选资料](docs/images/ticket-retest-history.png) |
+
+### Agent 助手问答
+
+在首页选择「工单与资料」示例并提交。Agent 的问答入口 `/ask` 执行模型请求中的工具调用，页面显示最终回答及每次调用的参数和结果。下图中，第一轮通过 MCP 查询 SQLite 工单，第二轮根据工单标题检索资料。截图来自真实网页与工具链，模型回复和检索响应使用模拟数据。
+
+![Agent 助手回答、工单查询轨迹和候选资料](docs/images/agent-question-answer.png)
+
+#### T1001 正常与超时对照
+
+同一个问题「先查询 T1001，再根据工单标题检索相关 FastAPI 资料」通过 `POST /ask` 执行两次：
+
+| 场景 | 工单工具 | 资料工具 | 接口返回的工具轨迹 |
+| --- | --- | --- | --- |
+| 正常检索 | T1001，处理中 | 返回 1 条示例资料 | 工单成功、检索成功 |
+| 注入检索超时 | T1001，处理中 | 资料检索请求超时 | 保留工单结果、检索失败 |
+
+初始化演示数据库后，在 Windows CMD 中运行：
+
+```bat
+.venv\Scripts\python.exe init_ticket_db.py
+.venv\Scripts\python.exe demo_ticket_paths.py
+```
+
+脚本实跑 FastAPI、Agent 工具分发、MCP 子进程和 SQLite。模型响应和 RAG HTTP 响应由脚本模拟，因此可离线复现。展示重点是超时发生后，接口仍保留先前的工单结果与后续工具的失败原因。
+
 | 输入示例 | 预期工具路径 |
 | --- | --- |
 | 查询 T1001 的状态，只查工单 | `get_ticket` → 回答 |
@@ -72,7 +114,18 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 ## 接口与结果
 
-`POST /ticket-tasks` 接收 `{"ticket_id": "T1001"}`，按固定顺序查询工单、保存检查点并按标题检索资料。检索超时时，响应保留已确认的工单和 `task_id`。用 `POST /ticket-tasks/{task_id}/resume` 可以从检索阶段继续。检索成功后任务标记为完成，再次恢复会返回「任务已完成」。检查点写入本地 `agent_tasks.db`。
+`POST /ticket-tasks` 创建固定排障任务。演示工单 T1001 缺少报错详情时先进入等待状态。会话进度及历史写入本地 `agent_tasks.db`，不改动工单数据库。
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /ticket-tasks`、`GET /ticket-tasks/{task_id}` | 列出会话和读取某次排障进度 |
+| `POST /ticket-tasks/{task_id}/detail` | 保存报错详情并开始检索 |
+| `POST /ticket-tasks/{task_id}/resume` | 继续尚未完成的检索 |
+| `POST /ticket-tasks/{task_id}/advice` | 使用已保存的候选生成建议 |
+| `POST /ticket-tasks/{task_id}/unresolved`、`POST /ticket-tasks/{task_id}/retest` | 等待并接收复测信息，归档上一轮后继续 |
+| `POST /ticket-tasks/{task_id}/resolve` | 用户复测后确认解决 |
+
+检索成功只表示候选资料已保存，排障是否解决由用户确认。会话入口面向本地单人演示。
 
 首次检索超时后，剩余预算达到门槛才重试一次。HTTP 超时用于控制连接和读取等待，检索预算用于决定是否重试。
 

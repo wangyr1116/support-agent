@@ -1,7 +1,7 @@
 from time import perf_counter
 
 from dispatcher import dispatch_tool
-from task_store import load_checkpoint, mark_completed, save_checkpoint
+from task_store import load_checkpoint, save_checkpoint, save_search_result
 from tools import search_docs
 
 
@@ -11,7 +11,14 @@ def start_task(task_id, ticket_id):
         return ticket_result
 
     ticket = ticket_result["data"]
-
+    if ticket["ticket_id"] =="T1001" and not ticket.get("detail"):
+        save_checkpoint(task_id, ticket, "waiting_for_detail")
+        return {
+        "ok": True,
+        "ticket": ticket,
+        "status": "waiting_for_detail",
+        "message": "请复现请求并提供 422 响应中的 detail。",
+    }
     save_checkpoint(task_id, ticket, "search_docs")
 
     return resume_task(task_id)
@@ -32,20 +39,23 @@ def resume_task(task_id):
     outcome = search_for_ticket(checkpoint["ticket"], retry_once=True)
     search_result = outcome["search"]
     if search_result["ok"]:
-        mark_completed(task_id)
+        save_search_result(task_id, search_result["data"])
     return {**search_result, "ticket": outcome["ticket"]}
 
 
 def search_for_ticket(ticket, retry_once=False):
     title = ticket["title"]
+    detail = ticket.get("detail")
+    question = f"{title}\n报错详情：{detail}" if detail else title
+    if ticket.get("retest"):
+        question += f"\n最新复测结果：{ticket['retest']}"
     deadline = perf_counter() + 3.0
-    search_result = search_docs(title, timeout_seconds=2.0)
+    search_result = search_docs(question, timeout_seconds=2.0)
     remaining_time = deadline - perf_counter()
     if (
         retry_once
         and search_result["error"] == "资料检索请求超时"
         and remaining_time >= 0.5
     ):
-        search_result = search_docs(title, timeout_seconds=min(2.0, remaining_time))
-
+        search_result = search_docs(question, timeout_seconds=min(2.0, remaining_time))
     return {"ticket": ticket, "search": search_result}

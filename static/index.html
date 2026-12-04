@@ -31,6 +31,12 @@
     summary { cursor: pointer; line-height: 1.7; }
     .source { padding: 12px 0; border-top: 1px solid #e2e9e5; }
     .error { color: #ad3535; }
+    .workspace { grid-template-columns: minmax(205px, 1fr) minmax(0, 2fr); align-items: start; }
+    .task-list { display: grid; gap: 8px; margin-top: 16px; }
+    .task-choice { text-align: left; background: #edf4f0; color: #245045; line-height: 1.5; }
+    .task-choice[aria-pressed="true"], .task-action { background: #176b53; color: white; }
+    .task-input { min-width: 0; width: 100%; padding: 10px; border: 1px solid #b9cec3; border-radius: 8px; font: inherit; }
+    .task-progress { margin: 18px 0; border-left: 3px solid #b9cec3; padding-left: 16px; }
     [hidden] { display: none !important; }
     @media (max-width: 720px) { .columns { grid-template-columns: 1fr; gap: 0; } main { padding: 24px 16px; } }
   </style>
@@ -42,6 +48,41 @@
     <h1>查询工单，查找技术资料</h1>
     <p class="muted">只读助手 · 工单为虚构数据 · 技术资料来自本地 FastAPI 文档</p>
   </header>
+  <section class="columns workspace" aria-label="工单排障会话">
+    <aside class="card">
+      <h2>排障会话</h2>
+      <form id="new-task">
+        <label for="ticket-number">工单编号</label>
+        <input id="ticket-number" class="task-input" value="T1001" required>
+        <div class="examples"><button class="task-action">开始排障</button></div>
+      </form>
+      <div id="task-list" class="task-list"></div>
+    </aside>
+    <section class="card">
+      <h2 id="task-title">选择排障会话</h2>
+      <p id="task-status" class="muted" role="status"></p>
+      <div id="task-progress" class="task-progress" hidden></div>
+      <form id="task-detail" hidden>
+        <label for="detail-text">422 响应中的 detail</label>
+        <textarea id="detail-text" placeholder="例如：body.email: Field required" required></textarea>
+        <div class="examples"><button class="task-action">提交详情并检索</button></div>
+      </form>
+      <button id="task-resume" class="task-action" type="button" hidden>继续检索</button>
+      <button id="task-advice" class="task-action" type="button" hidden>生成排查建议</button>
+      <section id="task-advice-result" hidden>
+        <h3>排查建议</h3>
+        <p id="task-advice-text" class="answer"></p>
+        <p class="muted">请结合候选资料核对建议，并复测确认。</p>
+        <button id="task-resolve" class="task-action" type="button" hidden>确认已解决</button>
+        <button id="task-unresolved" type="button" hidden>问题仍存在</button>
+      </section>
+      <form id="task-retest" hidden>
+        <label for="retest-text">复测时试了什么？出现了什么报错？</label>
+        <textarea id="retest-text" required></textarea>
+        <div class="examples"><button class="task-action">提交复测并继续</button></div>
+      </form>
+    </section>
+  </section>
   <form id="form" class="card">
     <label for="question">你需要什么帮助？</label>
     <textarea id="question" placeholder="例如：先查询 T1001，再根据工单标题检索相关资料。" required></textarea>
@@ -76,6 +117,181 @@
     parent.appendChild(element);
     return element;
   }
+  const taskLabels = {
+    waiting_for_detail: '待补报错详情',
+    search_docs: '待检索',
+    waiting_for_retest: '待补复测结果',
+    completed: '可查看检索结果',
+    resolved: '已解决',
+  };
+  let selectedTask = new URL(location.href).searchParams.get('task');
+  let taskBusy = false;
+
+  async function taskRequest(path, body) {
+    const response = await fetch('/ticket-tasks' + path, body === undefined ? undefined : {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`请求失败（HTTP ${response.status}）`);
+    return response.json();
+  }
+
+  async function refreshTasks() {
+    const result = await taskRequest('');
+    if (!result.ok) throw new Error(result.error);
+    const list = $('task-list');
+    list.replaceChildren();
+    if (!result.data.length) add(list, 'p', '还没有排障会话', 'muted');
+    const remaining = new Map();
+    for (const task of result.data) {
+      remaining.set(task.ticket_id, (remaining.get(task.ticket_id) ?? 0) + 1);
+    }
+    const totals = new Map(remaining);
+    for (const task of result.data) {
+      const card = add(list, 'button', '', 'task-choice');
+      card.type = 'button';
+      card.setAttribute('aria-pressed', String(task.task_id === selectedTask));
+      add(card, 'strong', `${task.ticket_id} · ${task.title}`);
+      const label = task.next_step === 'completed' && task.has_advice
+        ? '待复测' : taskLabels[task.next_step] ?? task.next_step;
+      const number = remaining.get(task.ticket_id);
+      const description = totals.get(task.ticket_id) > 1 ? `第 ${number} 次排障 · ${label}` : label;
+      add(card, 'div', description);
+      remaining.set(task.ticket_id, number - 1);
+      card.addEventListener('click', () => taskAction(async () => {
+        await openTask(task.task_id);
+        await refreshTasks();
+      }));
+    }
+    return result.data;
+  }
+
+  async function openTask(id) {
+    const result = await taskRequest('/' + encodeURIComponent(id));
+    if (!result.ok) throw new Error(result.error);
+    const {ticket, next_step, search} = result.data;
+    selectedTask = id;
+    const url = new URL(location.href);
+    url.searchParams.set('task', id);
+    history.replaceState(null, '', url);
+
+    $('task-title').textContent = `${ticket.ticket_id ?? '未知工单'} · ${ticket.title ?? '未记录标题'}`;
+    $('task-status').textContent = taskLabels[next_step] ?? next_step;
+    const progress = $('task-progress');
+    progress.hidden = false;
+    progress.replaceChildren();
+    add(progress, 'p', `已查工单 · ${ticket.status ?? '未记录状态'}`);
+    if (ticket.detail) add(progress, 'p', `已提交详情 · ${ticket.detail}`, 'answer');
+    for (const [index, round] of (ticket.round_history ?? []).entries()) {
+      const previous = add(progress, 'details', '');
+      add(previous, 'summary', `第 ${index + 1} 轮排查记录`);
+      add(previous, 'p', `建议：${round.search.advice}`, 'answer');
+      add(previous, 'p', `复测：${round.retest}`, 'answer');
+      for (const item of round.search.results ?? []) {
+        const evidence = add(previous, 'details', '');
+        add(evidence, 'summary', `${item.source} · 片段 ${item.chunk_id}`);
+        add(evidence, 'p', item.chunk ?? '', 'answer');
+      }
+    }
+    if (next_step === 'waiting_for_detail') {
+      add(progress, 'p', '请复现请求，粘贴 422 响应中的报错详情。', 'muted');
+    }
+    if (['completed', 'resolved', 'waiting_for_retest'].includes(next_step)) {
+      const candidates = Array.isArray(search?.results) ? search.results : [];
+      if (next_step === 'completed') {
+        $('task-status').textContent = candidates.length ? '待生成建议'
+          : search ? '暂无候选资料' : '未保存候选资料';
+      }
+      add(progress, 'h3', '候选资料');
+      if (!candidates.length) {
+        add(progress, 'p', search ? '本次检索没有返回候选资料。' : '此会话暂无已保存的候选资料。', 'muted');
+      }
+      for (const item of candidates) {
+        const evidence = add(progress, 'details', '');
+        add(evidence, 'summary', `${item.source} · 片段 ${item.chunk_id}`);
+        add(evidence, 'p', item.chunk ?? '', 'answer');
+      }
+    }
+    $('task-detail').hidden = next_step !== 'waiting_for_detail';
+    $('task-resume').hidden = next_step !== 'search_docs';
+    $('task-retest').hidden = next_step !== 'waiting_for_retest';
+    $('retest-text').value = '';
+    $('task-advice').hidden = next_step !== 'completed' || !search?.results?.length;
+    showTaskAdvice(search?.advice, next_step);
+    $('detail-text').value = '';
+  }
+
+  async function taskAction(action) {
+    if (taskBusy) return;
+    taskBusy = true;
+    $('task-status').textContent = '正在处理…';
+    for (const button of document.querySelectorAll('.workspace button')) button.disabled = true;
+    try { await action(); }
+    catch (error) { $('task-status').textContent = error.message; }
+    finally {
+      taskBusy = false;
+      for (const button of document.querySelectorAll('.workspace button')) button.disabled = false;
+    }
+  }
+
+  $('new-task').addEventListener('submit', event => {
+    event.preventDefault();
+    taskAction(async () => {
+      const ticketId = $('ticket-number').value.trim();
+      if (!ticketId) throw new Error('请输入工单编号');
+      const result = await taskRequest('', {ticket_id: ticketId});
+      const tasks = await refreshTasks();
+      if (tasks.some(task => task.task_id === result.task_id)) {
+        await openTask(result.task_id);
+        await refreshTasks();
+      }
+      if (!result.ok) throw new Error(result.error);
+    });
+  });
+  function continueTask(action, body) {
+    taskAction(async () => {
+      const id = selectedTask;
+      const result = await taskRequest(`/${encodeURIComponent(id)}/${action}`, body);
+      await openTask(id);
+      await refreshTasks();
+      if (!result.ok) throw new Error(result.error);
+    });
+  }
+  $('task-detail').addEventListener('submit', event => {
+    event.preventDefault();
+    const detail = $('detail-text').value.trim();
+    if (!detail) { $('task-status').textContent = '请输入报错详情'; return; }
+    continueTask('detail', {detail});
+  });
+  $('task-resume').addEventListener('click', () => continueTask('resume', {}));
+  function showTaskAdvice(advice, nextStep) {
+    $('task-advice-result').hidden = !advice;
+    $('task-advice-text').textContent = advice ?? '';
+    $('task-resolve').hidden = !advice || nextStep !== 'completed';
+    $('task-unresolved').hidden = !advice || nextStep !== 'completed';
+    if (advice && nextStep === 'completed') $('task-status').textContent = '待复测';
+  }
+  $('task-advice').addEventListener('click', () => taskAction(async () => {
+    const result = await taskRequest(`/${encodeURIComponent(selectedTask)}/advice`, {});
+    if (!result.ok) throw new Error(result.error);
+    showTaskAdvice(result.data.advice, 'completed');
+    await refreshTasks();
+  }));
+  $('task-resolve').addEventListener('click', () => continueTask('resolve', {}));
+  $('task-unresolved').addEventListener('click', () => continueTask('unresolved', {}));
+  $('task-retest').addEventListener('submit', event => {
+    event.preventDefault();
+    const observation = $('retest-text').value.trim();
+    if (!observation) { $('task-status').textContent = '请输入复测结果'; return; }
+    continueTask('retest', {observation});
+  });
+  taskAction(async () => {
+    const tasks = await refreshTasks();
+    if (selectedTask && tasks.some(task => task.task_id === selectedTask)) {
+      await openTask(selectedTask);
+    } else {
+      $('task-status').textContent = '开始排障，或选择左侧已有会话。';
+    }
+  });
   function render(data) {
     $('output').hidden = false;
     $('answer').textContent = data.ok ? String(data.data ?? '') : String(data.error ?? '执行未完成');
