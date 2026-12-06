@@ -55,7 +55,8 @@ def check_workflow(rag_response, expected_search_result, final_answer):
     assert (ticket["round"], ticket["name"]) == (1, "get_ticket")
     assert ticket["result"] == {
         "ok": True,
-        "data": {"ticket_id": "T1001", "title": search_question, "status": "处理中"},
+        "data": {"ticket_id": "T1001", "title": search_question, "status": "处理中",
+                 "category": "request_validation"},
         "error": None,
     }
     assert (search["round"], search["name"]) == (2, "search_docs")

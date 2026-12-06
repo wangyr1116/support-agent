@@ -10,11 +10,19 @@ MOCK_TICKETS = {
         "ticket_id": "T1001",
         "title": "FastAPI 接口返回 422",
         "status": "处理中",
+        "category": "request_validation",
     },
     "T1002": {
         "ticket_id": "T1002",
         "title": "本地资料检索服务无法连接",
         "status": "待处理",
+        "category": "connectivity",
+    },
+    "T1003": {
+        "ticket_id": "T1003",
+        "title": "创建订单时请求参数校验失败",
+        "status": "待处理",
+        "category": "request_validation",
     },
 }
 
@@ -29,14 +37,20 @@ def get_ticket(ticket_id):
         return {"ok": False, "data": None, "error": "工单编号不能为空"}
     # mode=ro 以只读方式打开文件。with 结束时关闭连接。
     with closing(sqlite3.connect(f"{DB_PATH.as_uri()}?mode=ro", uri=True)) as connection:
+        connection.row_factory = sqlite3.Row
         row = connection.execute(
-            "SELECT ticket_id, title, status FROM tickets WHERE ticket_id = ?",
+            "SELECT * FROM tickets WHERE ticket_id = ?",
             (ticket_id,),
         ).fetchone()
 
     if row is None:
         return {"ok": False, "data": None, "error": "工单不存在"}
-    return {"ok": True, "data": {"ticket_id": row[0], "title": row[1], "status": row[2]}, "error": None}
+    ticket = {key: row[key] for key in ("ticket_id", "title", "status")}
+    ticket["category"] = (
+        row["category"] if "category" in row.keys()
+        else MOCK_TICKETS.get(ticket_id, {}).get("category", "general")
+    )
+    return {"ok": True, "data": ticket, "error": None}
 def list_tickets(status):
     if not isinstance(status, str):
         return {"ok": False, "data": None, "error": "工单状态必须是字符串"}

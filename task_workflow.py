@@ -3,6 +3,7 @@ from time import perf_counter
 from dispatcher import dispatch_tool
 from task_store import load_checkpoint, save_checkpoint, save_search_result
 from tools import search_docs
+from diagnostics import log_event
 
 
 def start_task(task_id, ticket_id):
@@ -11,13 +12,14 @@ def start_task(task_id, ticket_id):
         return ticket_result
 
     ticket = ticket_result["data"]
-    if ticket["ticket_id"] =="T1001" and not ticket.get("detail"):
+    if ticket.get("category") == "request_validation" and not ticket.get("detail"):
         save_checkpoint(task_id, ticket, "waiting_for_detail")
+        log_event("ticket_stage", task_id=task_id, stage="waiting_for_detail")
         return {
         "ok": True,
         "ticket": ticket,
         "status": "waiting_for_detail",
-        "message": "请复现请求并提供 422 响应中的 detail。",
+        "message": "请复现请求并提供参数校验响应中的 detail。",
     }
     save_checkpoint(task_id, ticket, "search_docs")
 
@@ -36,10 +38,13 @@ def resume_task(task_id):
     title = checkpoint["ticket"].get("title")
     if not title:
         return {"ok": False, "data": None, "error": "检查点缺少工单标题"}
+    started = perf_counter()
     outcome = search_for_ticket(checkpoint["ticket"], retry_once=True)
     search_result = outcome["search"]
     if search_result["ok"]:
         save_search_result(task_id, search_result["data"])
+    log_event("ticket_search", task_id=task_id, ok=search_result["ok"],
+              elapsed_ms=round((perf_counter() - started) * 1000, 1))
     return {**search_result, "ticket": outcome["ticket"]}
 
 

@@ -1,12 +1,16 @@
 import os
 import requests
 import json
+from time import perf_counter
+from uuid import uuid4
+from diagnostics import log_event
 from tool_specs import TOOL_SPECS
 from tool_calling import execute_tool_call
 
 
 def run_agent(question):
     tool_history = []
+    request_id = uuid4().hex
     if not isinstance(question, str):
         return {"ok": False, "data": None, "error": "问题必须是字符串", "tool_calls": tool_history}
 
@@ -57,7 +61,7 @@ def run_agent(question):
     tool_calls_used = 0   
 
     for round_no in range(1, max_rounds + 1):
-        print(f"\n模型请求第 {round_no} 轮")
+        model_started = perf_counter()
 
         try:
             response = requests.post(
@@ -70,6 +74,9 @@ def run_agent(question):
             
             body = response.json()
         except requests.exceptions.RequestException as exc:
+            log_event("model_call", request_id=request_id, round=round_no, ok=False,
+                      error_type=type(exc).__name__,
+                      elapsed_ms=round((perf_counter() - model_started) * 1000, 1))
             return {
                 "ok": False,
                 "data": None,
@@ -78,6 +85,11 @@ def run_agent(question):
             }
         if not isinstance(body, dict):
             return {"ok": False, "data": None, "error": "模型响应必须是对象", "tool_calls": tool_history}
+        usage = body.get("usage")
+        tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
+        log_event("model_http_response", request_id=request_id, round=round_no,
+                  elapsed_ms=round((perf_counter() - model_started) * 1000, 1),
+                  total_tokens=tokens if type(tokens) is int else None)
 
         choices = body.get("choices")
         if not isinstance(choices, list) or not choices:
@@ -118,7 +130,7 @@ def run_agent(question):
 
             tool_calls_used += 1  
             function_info = call["function"]
-            print("执行工具：", function_info["name"], function_info["arguments"])
+            tool_started = perf_counter()
             result = execute_tool_call(
                 function_info["name"], function_info["arguments"]
             )
@@ -128,7 +140,9 @@ def run_agent(question):
                 "arguments_json": function_info["arguments"],
                 "result": result,
             })
-            print("工具结果：", result)
+            log_event("tool_call", request_id=request_id, round=round_no,
+                      tool_call_id=call["id"], tool=function_info["name"], ok=result["ok"],
+                      elapsed_ms=round((perf_counter() - tool_started) * 1000, 1))
             payload["messages"].append({
                 "role": "tool",
                 "tool_call_id": call["id"],
