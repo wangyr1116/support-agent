@@ -1,11 +1,14 @@
 from inspect import signature
 from tools import get_ticket, search_docs, list_tickets
 from ticket_mcp_client import query_ticket_sync, list_tickets_sync
+from request_evidence import get_request_evidence, replay_request_fix
 
 TOOL_FUNCTIONS = {
-    "get_ticket":  query_ticket_sync,
+    "get_ticket": query_ticket_sync,
     "search_docs": search_docs,
-    "list_tickets": list_tickets_sync
+    "list_tickets": list_tickets_sync,
+    "find_request_evidence": get_request_evidence,
+    "replay_request_fix": replay_request_fix,
 }
 
 
@@ -39,3 +42,5 @@ if __name__ == "__main__":
     print(dispatch_tool("search_docs", {"question": "HTTPException", "top_k": 0}))
     print(dispatch_tool("get_ticket", {"ticket_id": "T1002", "extra_param": 123}))
     print(dispatch_tool("list_tickets", {"status": "处理中"}))
+    print(dispatch_tool("find_request_evidence", {"request_id": "req-001"}))
+    print(dispatch_tool("replay_request_fix", {"request_id": "req-001"}))

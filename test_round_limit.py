@@ -14,6 +14,7 @@ def expected_history(rounds):
                     "ticket_id": "T1001",
                     "title": "FastAPI 接口返回 422",
                     "status": "处理中",
+                    "category": "request_validation",
                 },
                 "error": None,
             },

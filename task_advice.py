@@ -5,12 +5,13 @@ def build_advice_messages(ticket, candidates):
         f"[{index}] {item['source']} · 片段 {item['chunk_id']}\n{item['chunk']}"
         for index, item in enumerate(candidates, start=1)
     )
+    detail_source = "演示请求日志" if ticket.get("request_evidence") else "用户报错"
     return [
         {
             "role": "system",
             "content": (
                 "你是技术支持助手。请根据用户报错和候选资料给出一条可复测的排查建议。"
-                "区分用户报错提供的信息和文档支持的结论。引用文档时标出 [编号]。"
+                "区分报错来源提供的信息和文档支持的结论。引用文档时标出 [编号]。"
                 "资料不足时说明还缺什么。故障是否解决由用户复测确认。"
             ),
         },
@@ -18,7 +19,7 @@ def build_advice_messages(ticket, candidates):
             "role": "user",
             "content": (
                 f"工单标题：{ticket['title']}\n"
-                f"报错详情：{ticket.get('detail') or '未提供'}\n\n"
+                f"报错详情（{detail_source}）：{ticket.get('detail') or '未提供'}\n\n"
                 f"最新复测结果：{ticket.get('retest') or '未提供'}\n\n"
                 f"候选资料：\n{evidence or '无'}"
             ),

@@ -10,6 +10,10 @@
 
 在首页用 `T1001` 开始排障。任务进入「待补报错详情」后，刷新页面仍会打开原会话。提交示例详情 `body.email: Field required`，即可检索相关资料。拿到候选后可生成排查建议，页面会保存建议并显示「待复测」。
 
+也可以新建一条 T1001 会话，输入请求编号，再点「查请求日志并检索」。`req-001` 对应缺少 email，`req-002` 对应 email 格式错误。两条记录来自仓库自带的模拟日志，以工单号和请求编号匹配。找到证据后，系统保存来源和报错，再用报错检索文档。输入未知编号时会提示手动补充详情，当前会话仍停在待补阶段。建议通过原有「生成排查建议」按钮生成。点「修正测试请求并复测」会应用字段别名规则，并向本服务的隔离测试接口 `POST /demo/replay/users` 发起 HTTP 请求：req-001 将 `email_address` 映射为 `email` 后收到 200，req-002 会收到真实的 422 校验响应，req-003 因缺少真实邮箱值直接转人工补充。测试接口只做参数校验、不写用户数据，工单仍由用户确认解决。
+
+自动复测结果（含 HTTP 状态码和响应体）会写入当前会话，刷新后仍可查看；`req-003` 缺少真实邮箱值时返回 `need_input` 并转人工补充，不自动编造值。系统会先区分字段缺失、格式错误、未知字段、鉴权/权限、连接超时、限流和资源状态冲突：只有已配置字段映射且不缺真实值的请求才自动修正并复测，其余返回对应的人工处理方向。自由问答 Agent 可通过 `find_request_evidence` 与 `replay_request_fix` 调用同一套分类规则；页面复测默认走 HTTP 执行器，Python 函数也可通过 `replay_mode="local"` 切换为离线 Pydantic 校验。HTTP 复测只访问本地隔离测试端点，不是线上重放、真实业务写入或旧客户端代码修复；彻底修复旧客户端仍需修改客户端发数字段。本地服务未启动时返回 `http_endpoint_unavailable`。离线验证可运行 `python test_request_replay.py`。
+
 若复测仍有报错，点「问题仍存在」，输入本次尝试和新现象。系统将上一轮建议、证据和复测结果保存在同一会话，并带上新反馈继续检索。复测通过后点「确认已解决」，历史仍可查看。同一工单的不同排障会话可在左栏单独选择。
 
 实际使用时，检索需启动本地 RAG，生成建议需配置模型 API Key。浏览器回归验证使用真实 MCP 和 SQLite，检索与生成使用固定响应，覆盖刷新找回、会话切换、复测续办和确认解决。
@@ -26,9 +30,36 @@
 
 ### Agent 助手问答
 
-在首页选择「工单与资料」示例并提交。Agent 的问答入口 `/ask` 执行模型请求中的工具调用，页面显示最终回答及每次调用的参数和结果。下图中，第一轮通过 MCP 查询 SQLite 工单，第二轮根据工单标题检索资料。截图来自真实网页与工具链，模型回复和检索响应使用模拟数据。
+在首页选择「工单与资料」示例并提交。页面通过 `POST /ask/stream` 接收流式回答和工具结果。`POST /ask` 也可用于一次性读取 JSON。下图中，第一轮通过 MCP 查询 SQLite 工单，第二轮根据工单标题检索资料。截图来自真实网页与工具链，模型回复和检索响应使用模拟数据。
 
 ![Agent 助手回答、工单查询轨迹和候选资料](docs/images/agent-question-answer.png)
+
+#### 流式问答
+
+浏览器提交一次问题，FastAPI 在同一个 HTTP 响应中发送 SSE 事件。模型生成的文本增量随到随显示。工具调用的参数分片先在服务端拼接，收到完整的模型轮次后再执行工具。前端收到工具结果时更新轨迹，收到最终结果时结束加载。连接中断时会保留已显示的内容和已收到的工具记录。
+
+启动服务并配置模型 API Key 后，在首页提交一个问题。打开浏览器开发者工具的 Network，可以看到一条 `POST /ask/stream` 请求和陆续到达的 SSE 事件。当前交互由浏览器提交问题，服务端持续返回结果，SSE 能覆盖这条单向响应链路。
+
+离线验证可运行 `python test_agent_stream.py`，覆盖模型工具参数分片、中文增量以及缺少结束信号的中断场景。
+
+
+#### 本地演示：SSE 断流和 HTTP 自动复测
+
+先停掉占用 8001 端口的普通服务。在已安装依赖的 Support Agent 目录运行：
+
+```bat
+python init_ticket_db.py
+python demo_stream_replay.py
+```
+
+打开 <http://127.0.0.1:8001/>。演示使用固定模型文字和检索资料，工单走本地 MCP，排障会话存在临时 SQLite 数据库中。刷新可以恢复会话；停止演示服务后这些演示会话会清理。
+
+1. **正常流式。** 在「助手问答」输入「演示流式」并提交。先看到「已收到你的问题。」，约一秒后看到剩余文字。浏览器开发者工具的 Network 中，本次问答有一条 `POST /ask/stream` 请求。
+2. **模拟上游断流。** 再提交「演示断流」。先显示第一段文字，随后页面保留这段内容并提示回答未完成。这一条模拟模型流提前结束，浏览器仍能收到 FastAPI 的失败事件。也可在首段出现后，用 Network 的 Offline 模式测试浏览器侧断开，试完恢复在线。
+3. **自动复测成功。** 在「工单排障」新建 T1001 会话，输入 `req-001`，点「查请求日志并检索」，再点「修正测试请求并复测」。页面应显示 `email_address → email` 和本地 HTTP 200。刷新后可查看这次复测结果。
+4. **复测失败与人工补充。** 各新建一条 T1001 会话，重复上一步。使用 `req-002` 应看到 HTTP 422，使用 `req-003` 应收到补充邮箱的提示。另用未知编号可验证查无日志时仍能手动提交详情。
+
+真实模型联调时，使用上面的普通启动命令并配置自己的模型密钥。若调整了本地服务端口，在启动前把 `DEMO_REPLAY_URL` 指向对应的 `http://127.0.0.1:<端口>/demo/replay/users`。
 
 #### T1001 正常与超时对照
 
@@ -86,7 +117,7 @@ git clone https://github.com/wangyr1116/support-agent.git
 cd support-agent
 python -m venv .venv
 .venv\Scripts\activate
-python -m pip install -e ".[test]"
+python -m pip install -e .
 python init_ticket_db.py
 set "DEEPSEEK_API_KEY=your-api-key"
 python -m uvicorn api:app --host 127.0.0.1 --port 8001 --reload
@@ -127,6 +158,9 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 | --- | --- |
 | `GET /ticket-tasks`、`GET /ticket-tasks/{task_id}` | 列出会话和读取某次排障进度 |
 | `POST /ticket-tasks/{task_id}/detail` | 保存报错详情并开始检索 |
+| `POST /ticket-tasks/{task_id}/request-evidence` | 按 request_id 关联请求日志并进入检索 |
+| `POST /ticket-tasks/{task_id}/demo-retest?mode=http` | 修正演示请求后调用本地测试接口复测，并持久化状态码与响应 |
+| `POST /demo/replay/users` | 隔离的 HTTP 复测端点，仅校验请求体，不写业务数据 |
 | `POST /ticket-tasks/{task_id}/resume` | 继续尚未完成的检索 |
 | `POST /ticket-tasks/{task_id}/advice` | 使用已保存的候选生成建议 |
 | `POST /ticket-tasks/{task_id}/unresolved`、`POST /ticket-tasks/{task_id}/retest` | 等待并接收复测信息，归档上一轮后继续 |

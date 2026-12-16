@@ -182,6 +182,25 @@ def save_ticket_retest(task_id, observation):
         return True
 
 
+def save_ticket_auto_retest(task_id, retest_result):
+    with closing(sqlite3.connect(DB_PATH)) as connection, connection:
+        row = connection.execute(
+            "SELECT ticket_json FROM task_checkpoints WHERE task_id = ?",
+            (task_id,),
+        ).fetchone()
+        if row is None:
+            return False
+
+        ticket = json.loads(row[0])
+        ticket["auto_retest"] = retest_result
+        ticket.setdefault("auto_retest_history", []).append(retest_result)
+        connection.execute(
+            "UPDATE task_checkpoints SET ticket_json = ? WHERE task_id = ?",
+            (json.dumps(ticket, ensure_ascii=False), task_id),
+        )
+        return True
+
+
 def list_ticket_tasks():
     if not DB_PATH.exists():
         return []

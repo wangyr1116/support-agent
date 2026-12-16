@@ -62,11 +62,18 @@
       <h2 id="task-title">选择排障会话</h2>
       <p id="task-status" class="muted" role="status"></p>
       <div id="task-progress" class="task-progress" hidden></div>
+      <form id="task-evidence" hidden>
+        <label for="request-id">请求编号（演示可用 req-001、req-002 或 req-003）</label>
+        <input id="request-id" class="task-input" required>
+        <div class="examples"><button class="task-action">查请求日志并检索</button></div>
+      </form>
       <form id="task-detail" hidden>
         <label for="detail-text">422 响应中的 detail</label>
         <textarea id="detail-text" placeholder="例如：body.email: Field required" required></textarea>
         <div class="examples"><button class="task-action">提交详情并检索</button></div>
       </form>
+      <button id="task-auto-retest" class="task-action" type="button" hidden>修正测试请求并复测</button>
+      <p id="task-auto-retest-result" role="status"></p>
       <button id="task-resume" class="task-action" type="button" hidden>继续检索</button>
       <button id="task-advice" class="task-action" type="button" hidden>生成排查建议</button>
       <section id="task-advice-result" hidden>
@@ -180,6 +187,10 @@
     progress.hidden = false;
     progress.replaceChildren();
     add(progress, 'p', `已查工单 · ${ticket.status ?? '未记录状态'}`);
+    if (ticket.request_evidence) {
+      const evidence = ticket.request_evidence;
+      add(progress, 'p', `演示请求日志 · ${evidence.request_id} · HTTP ${evidence.status_code}`);
+    }
     if (ticket.detail) add(progress, 'p', `已提交详情 · ${ticket.detail}`, 'answer');
     for (const [index, round] of (ticket.round_history ?? []).entries()) {
       const previous = add(progress, 'details', '');
@@ -211,6 +222,21 @@
         add(evidence, 'p', item.chunk ?? '', 'answer');
       }
     }
+    $('task-auto-retest').hidden = !ticket.request_evidence;
+    const autoRetest = ticket.auto_retest;
+    if (autoRetest) {
+      const autoData = autoRetest.data ?? {};
+      const httpSuffix = autoData.http_status ? `（HTTP ${autoData.http_status}）` : '';
+      const message = autoRetest.ok
+        ? (autoData.message ?? '复测通过')
+        : (autoRetest.error ?? autoData.message ?? '复测未通过');
+      $('task-auto-retest-result').textContent = `${message}${httpSuffix}`;
+      $('task-auto-retest-result').classList.toggle('error', !autoRetest.ok);
+    } else {
+      $('task-auto-retest-result').textContent = '';
+      $('task-auto-retest-result').classList.remove('error');
+    }
+    $('task-evidence').hidden = next_step !== 'waiting_for_detail';
     $('task-detail').hidden = next_step !== 'waiting_for_detail';
     $('task-resume').hidden = next_step !== 'search_docs';
     $('task-retest').hidden = next_step !== 'waiting_for_retest';
@@ -256,12 +282,27 @@
       if (!result.ok) throw new Error(result.error);
     });
   }
+  $('task-evidence').addEventListener('submit', event => {
+    event.preventDefault();
+    const requestId = $('request-id').value.trim();
+    if (requestId) continueTask('request-evidence', {request_id: requestId});
+  });
   $('task-detail').addEventListener('submit', event => {
     event.preventDefault();
     const detail = $('detail-text').value.trim();
     if (!detail) { $('task-status').textContent = '请输入报错详情'; return; }
     continueTask('detail', {detail});
   });
+  $('task-auto-retest').addEventListener('click', () => taskAction(async () => {
+    const result = await taskRequest(`/${encodeURIComponent(selectedTask)}/demo-retest`, {});
+    const data = result.data ?? {};
+    const httpSuffix = data.http_status ? `（HTTP ${data.http_status}）` : '';
+    const message = result.ok
+      ? (data.message ?? 'HTTP 复测通过')
+      : (result.error ?? data.message ?? 'HTTP 复测未通过');
+    $('task-auto-retest-result').textContent = `${message}${httpSuffix}`;
+    $('task-status').textContent = result.ok ? 'HTTP 复测通过' : 'HTTP 复测未通过';
+  }));
   $('task-resume').addEventListener('click', () => continueTask('resume', {}));
   function showTaskAdvice(advice, nextStep) {
     $('task-advice-result').hidden = !advice;
@@ -323,30 +364,76 @@
     });
     if (!seen.size) add($('sources'), 'p', '本次工具记录中没有返回资料片段。', 'muted');
   }
+  async function readAnswerStream(response, onEvent) {
+    if (!response.ok) throw new Error(`请求失败（HTTP ${response.status}）`);
+    if (!response.body) throw new Error('浏览器无法读取响应流');
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    try {
+      while (true) {
+        const {value, done} = await reader.read();
+        if (done) throw new Error('回答连接提前关闭，请重试');
+        pending += value;
+        let end;
+        while ((end = pending.indexOf('\n\n')) !== -1) {
+          const frame = pending.slice(0, end);
+          pending = pending.slice(end + 2);
+          const [eventLine, dataLine] = frame.split('\n');
+          if (!eventLine.startsWith('event: ') || !dataLine?.startsWith('data: ')) {
+            throw new Error('服务返回了无法解析的流式事件');
+          }
+          const event = eventLine.slice(7);
+          const data = JSON.parse(dataLine.slice(6));
+          onEvent(event, data);
+          if (event === 'result') return;
+        }
+      }
+    } finally {
+      try { await reader.cancel(); }
+      catch { /* 响应可能已断开 */ }
+      reader.releaseLock();
+    }
+  }
+
   $('form').addEventListener('submit', async event => {
     event.preventDefault();
+    if ($('submit').disabled) return;
     const question = $('question').value.trim();
     if (!question) { $('status').textContent = '请输入非空问题'; $('question').focus(); return; }
-    $('output').hidden = true;
+    const toolCalls = [];
+    let answer = '';
+    render({ok: true, data: '', tool_calls: toolCalls});
     $('submit').disabled = true;
     $('question').disabled = true;
     examples.forEach(button => button.disabled = true);
-    $('status').textContent = '正在处理，请等待任务返回…';
+    $('status').textContent = '正在连接…';
     try {
-      const response = await fetch('/ask', {
+      const response = await fetch('/ask/stream', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({question}),
       });
-      let data;
-      try { data = await response.json(); }
-      catch { throw new Error(`服务返回了无法解析的响应（HTTP ${response.status}）`); }
-      if (!response.ok) throw new Error(`HTTP ${response.status}：${JSON.stringify(data.detail ?? data)}`);
-      if (!data || typeof data.ok !== 'boolean') throw new Error('服务响应缺少有效的 ok 字段');
-      render(data);
-      $('status').textContent = data.ok ? '任务已返回回答' : '任务未完成，请查看错误与工具记录';
+      await readAnswerStream(response, (event, data) => {
+        if (event === 'round') {
+          $('status').textContent = `模型处理中（第 ${data.round} 轮）…`;
+        } else if (event === 'delta') {
+          answer += data.text;
+          $('answer').textContent = answer;
+          $('status').textContent = '正在生成回答…';
+        } else if (event === 'clear') {
+          answer = '';
+          $('answer').textContent = '';
+          $('status').textContent = '正在执行工具…';
+        } else if (event === 'tool') {
+          toolCalls.push(data);
+          render({ok: true, data: answer, tool_calls: toolCalls});
+        } else if (event === 'result') {
+          render(data.ok || !answer ? data : {...data, error: `${answer}\n\n回答未完成：${data.error}`});
+          $('status').textContent = data.ok ? '任务已返回回答' : '任务未完成，请查看错误与工具记录';
+        }
+      });
     } catch (error) {
-      render({ok: false, error: error.message, tool_calls: []});
-      $('status').textContent = '请求失败；未收到完整任务记录，不代表服务端没有执行。';
+      render({ok: false, error: [answer, error.message].filter(Boolean).join('\n\n'), tool_calls: toolCalls});
+      $('status').textContent = '请求失败；已收到的工具记录仍可查看。';
     } finally {
       $('submit').disabled = false;
       $('question').disabled = false;

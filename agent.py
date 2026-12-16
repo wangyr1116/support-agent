@@ -8,7 +8,73 @@ from tool_specs import TOOL_SPECS
 from tool_calling import execute_tool_call
 
 
+def stream_agent(question):
+    result = yield from _run_agent(question, streaming=True)
+    yield "result", result
+
+
 def run_agent(question):
+    generator = _run_agent(question, streaming=False)
+    try:
+        next(generator)
+    except StopIteration as finished:
+        return finished.value
+    raise RuntimeError("普通问答意外产生流式事件")
+
+
+def _stream_model(payload, api_key):
+    message = {"role": "assistant", "content": ""}
+    calls = {}
+    finish_reason = usage = None
+    with requests.post(
+        "https://api.deepseek.com/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json={**payload, "stream": True},
+        timeout=60,
+        stream=True,
+    ) as response:
+        response.raise_for_status()
+        for line in response.iter_lines(chunk_size=256):
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                if finish_reason not in {"stop", "tool_calls", "length"}:
+                    raise ValueError("模型流缺少有效的结束原因")
+                if calls:
+                    message["tool_calls"] = [calls[index] for index in sorted(calls)]
+                    if finish_reason != "tool_calls" or any(
+                        not call["id"] or not call["function"]["name"]
+                        for call in message["tool_calls"]
+                    ):
+                        raise ValueError("模型流的工具调用不完整")
+                elif finish_reason == "tool_calls":
+                    raise ValueError("模型流缺少工具调用")
+                return {"choices": [{"message": message, "finish_reason": finish_reason}], "usage": usage}
+            chunk = json.loads(data)
+            usage = chunk.get("usage") or usage
+            choices = chunk.get("choices") or []
+            if not choices:
+                continue
+            choice = choices[0]
+            finish_reason = choice.get("finish_reason") or finish_reason
+            delta = choice.get("delta") or {}
+            content = delta.get("content")
+            if content:
+                message["content"] += content
+                yield "delta", {"text": content}
+            for fragment in delta.get("tool_calls") or []:
+                call = calls.setdefault(fragment["index"], {
+                    "id": "", "type": "function", "function": {"name": "", "arguments": ""},
+                })
+                call["id"] += fragment.get("id") or ""
+                function = fragment.get("function") or {}
+                for key in ("name", "arguments"):
+                    call["function"][key] += function.get(key) or ""
+    raise ValueError("模型流在结束信号前中断")
+
+
+def _run_agent(question, *, streaming):
     tool_history = []
     request_id = uuid4().hex
     if not isinstance(question, str):
@@ -30,18 +96,20 @@ def run_agent(question):
             {
     "role": "system",
     "content": (
-        "你是技术支持助手，目前有三个只读工具："
+        "你是技术支持助手，目前有五个工具："
         "get_ticket按编号查询一张虚构工单；"
         "list_tickets按状态筛选虚构工单列表；"
-        "search_docs检索本地FastAPI资料。"
+        "search_docs检索本地FastAPI资料；"
+        "find_request_evidence按请求编号查询模拟校验日志；"
+        "replay_request_fix对明确字段别名修正当前测试请求并进行本地校验复测。"
         "查询指定编号的工单使用get_ticket，按状态列出工单使用list_tickets。"
         "解释FastAPI用法必须先使用search_docs。"
         "如果检索问题依赖工单内容，先查询工单，拿到结果后再检索。"
-        "资料不足时明确说明，不补写没有依据的处理步骤。"
+        "用户提供request_id或要求查询请求日志时，先调用find_request_evidence；只有证据明确对应已知字段别名时，才调用replay_request_fix。缺少真实值、格式仍无效或不属于已知映射时，要说明需要用户补充或修改客户端，不能编造值。资料不足时明确说明，不补写没有依据的处理步骤。"
         "工具返回失败时如实说明，不编造结果。"
         "回答中的工单信息必须来自工单结果，技术说明必须依据检索片段。"
         "引用资料时写出检索结果中的source和chunk_id。"
-        "你不能查询处理记录、修改工单或补充工单信息，不要承诺这些能力。"
+        "你不能修改工单状态、数据库或业务客户端代码；本地复测成功只代表当前测试请求通过校验，不代表真实线上重发或客户端代码已彻底修复。"
         "最终回答保持简短：工单状态一行、相关资料最多三点，附来源和片段编号；不要复制整段代码。"
     ),
 },
@@ -64,16 +132,20 @@ def run_agent(question):
         model_started = perf_counter()
 
         try:
-            response = requests.post(
-                "https://api.deepseek.com/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}"},
-                json=payload,
-                timeout=60,
-            )
-            response.raise_for_status()
+            if streaming:
+                yield "round", {"round": round_no}
+                body = yield from _stream_model(payload, api_key)
+            else:
+                response = requests.post(
+                    "https://api.deepseek.com/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json=payload,
+                    timeout=60,
+                )
+                response.raise_for_status()
             
-            body = response.json()
-        except requests.exceptions.RequestException as exc:
+                body = response.json()
+        except (requests.exceptions.RequestException, ValueError, TypeError, KeyError, AttributeError) as exc:
             log_event("model_call", request_id=request_id, round=round_no, ok=False,
                       error_type=type(exc).__name__,
                       elapsed_ms=round((perf_counter() - model_started) * 1000, 1))
@@ -117,6 +189,8 @@ def run_agent(question):
 
             return {"ok": True, "data": answer, "error": None, "tool_calls": tool_history}
 
+        if streaming:
+            yield "clear", {}
         if round_no == max_rounds:
             return {"ok": False, "data": None, "error": "达到模型请求轮数上限，任务尚未完成", "tool_calls": tool_history}
         for call in tool_calls:
@@ -140,6 +214,8 @@ def run_agent(question):
                 "arguments_json": function_info["arguments"],
                 "result": result,
             })
+            if streaming:
+                yield "tool", tool_history[-1]
             log_event("tool_call", request_id=request_id, round=round_no,
                       tool_call_id=call["id"], tool=function_info["name"], ok=result["ok"],
                       elapsed_ms=round((perf_counter() - tool_started) * 1000, 1))

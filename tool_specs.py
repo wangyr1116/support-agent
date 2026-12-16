@@ -1,4 +1,4 @@
-TOOL_SPECS = [#工具规格列表 / 工具描述清单
+TOOL_SPECS = [  # 工具规格列表 / 工具描述清单
     {
         "type": "function",
         "function": {
@@ -34,21 +34,54 @@ TOOL_SPECS = [#工具规格列表 / 工具描述清单
         },
     },
     {
-       "type": "function",
-                "function": {
-                    "name": "list_tickets",
-                    "description": "按状态筛选本地虚构工单，返回匹配工单列表。无匹配时返回空列表。只读，不修改工单。",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "status": {"type": "string", "description": "要筛选的工单状态。"},
-                        },
-                        "required": ["status"],
-                        "additionalProperties": False,
-                    },
+        "type": "function",
+        "function": {
+            "name": "list_tickets",
+            "description": "按状态筛选本地虚构工单，返回匹配工单列表。无匹配时返回空列表。只读，不修改工单。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "status": {"type": "string", "description": "要筛选的工单状态。"},
                 },
-    }
+                "required": ["status"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "find_request_evidence",
+            "description": "按请求编号查询本地模拟请求日志，返回状态码、校验详情和请求体；可附加工单号限定范围。只读。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "request_id": {"type": "string", "description": "请求编号，例如 req-001。"},
+                    "ticket_id": {"type": "string", "description": "可选工单编号，例如 T1001。"},
+                },
+                "required": ["request_id"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "replay_request_fix",
+            "description": "查询请求日志并分类失败类型；对已支持的字段别名（如 email_address 改为 email）修正当前测试请求并运行本地校验复测，对鉴权、连接、限流、状态冲突、缺值或格式错误返回对应的人工处理方向。不会修改业务客户端代码。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "request_id": {"type": "string", "description": "请求编号，例如 req-001。"},
+                    "ticket_id": {"type": "string", "description": "可选工单编号，例如 T1001。"},
+                },
+                "required": ["request_id"],
+                "additionalProperties": False,
+            },
+        },
+    },
 ]
+
 
 if __name__ == "__main__":
     import json

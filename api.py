@@ -1,8 +1,10 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
+import json
 from pathlib import Path
-from fastapi.responses import FileResponse
-from agent import run_agent
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
+from agent import run_agent, stream_agent
 from uuid import uuid4
 from task_workflow import resume_task, start_task
 from task_store import (
@@ -12,10 +14,19 @@ from task_store import (
     request_ticket_retest,
     resolve_ticket_task,
     save_ticket_advice,
+    save_ticket_auto_retest,
     save_ticket_detail,
     save_ticket_retest,
 )
 from task_advice import generate_advice
+from request_evidence import (
+    DEFAULT_HTTP_REPLAY_URL,
+    DemoEmailRequest,
+    find_request_evidence,
+    retest_demo_request,
+)
+from diagnostics import log_event
+
 app = FastAPI(title="Support Agent")
 
 
@@ -27,8 +38,23 @@ class TicketDetailRequest(BaseModel):
     detail: str
 
 
+class RequestEvidenceRequest(BaseModel):
+    request_id: str
+
+
 class TicketRetestRequest(BaseModel):
     observation: str
+
+
+@app.post("/demo/replay/users")
+def demo_http_replay_user(payload: DemoEmailRequest):
+    """Isolated HTTP replay endpoint; it validates the request but does not write a user."""
+    return {
+        "accepted": True,
+        "email": payload.email,
+        "executed_by": "isolated_local_test_endpoint",
+    }
+
 
 @app.post("/ticket-tasks")
 def create_ticket_task(request: TicketTaskRequest):
@@ -72,6 +98,66 @@ def submit_ticket_detail(task_id: str, request: TicketDetailRequest):
         return {"ok": False, "data": None, "error": "任务已不在等待详情阶段"}
 
     return resume_task(task_id)
+
+@app.post("/ticket-tasks/{task_id}/request-evidence")
+def submit_request_evidence(task_id: str, request: RequestEvidenceRequest):
+    checkpoint = load_checkpoint(task_id)
+    if checkpoint is None or checkpoint["next_step"] != "waiting_for_detail":
+        return {"ok": False, "data": None, "error": "任务不在等待详情阶段"}
+
+    ticket = checkpoint["ticket"]
+    evidence = find_request_evidence(request.request_id.strip(), ticket["ticket_id"])
+    if evidence is None:
+        return {"ok": False, "data": None, "error": "未找到此工单对应的请求日志，请手动补充报错详情"}
+
+    source = {key: evidence[key] for key in ("request_id", "status_code")}
+    if not save_ticket_detail(task_id, {**ticket, "request_evidence": source}, evidence["detail"]):
+        return {"ok": False, "data": None, "error": "任务已不在等待详情阶段"}
+
+    return resume_task(task_id)
+
+
+@app.post("/ticket-tasks/{task_id}/demo-retest")
+def retest_saved_demo_request(task_id: str, mode: str = "http"):
+    checkpoint = load_checkpoint(task_id)
+    if checkpoint is None:
+        return {"ok": False, "data": None, "error": "任务不存在"}
+
+    ticket = checkpoint["ticket"]
+    saved = ticket.get("request_evidence")
+    if not saved:
+        return {"ok": False, "data": None, "error": "请先查找本会话的演示请求日志"}
+
+    evidence = find_request_evidence(saved.get("request_id"), ticket.get("ticket_id"))
+    if evidence is None:
+        return {"ok": False, "data": None, "error": "未找到匹配的请求日志，请手动补充复测信息"}
+
+    if mode == "http":
+        result = retest_demo_request(
+            evidence,
+            replay_mode="http",
+            endpoint_url=DEFAULT_HTTP_REPLAY_URL,
+        )
+    elif mode == "local":
+        result = retest_demo_request(evidence, replay_mode="local")
+    else:
+        return {"ok": False, "data": None, "error": "不支持的复测模式"}
+
+    record = {"request_id": saved.get("request_id"), **result}
+    if not save_ticket_auto_retest(task_id, record):
+        return {"ok": False, "data": None, "error": "保存自动复测结果失败"}
+
+    data = result.get("data") or {}
+    log_event(
+        "demo_retest",
+        task_id=task_id,
+        ok=result["ok"],
+        status=data.get("status"),
+        http_status=data.get("http_status"),
+        validation=data.get("validation"),
+    )
+    return result
+
 
 @app.post("/ticket-tasks/{task_id}/advice")
 def create_ticket_advice(task_id: str):
@@ -126,6 +212,19 @@ def submit_ticket_retest(task_id: str, request: TicketRetestRequest):
 def ask(request: QueryRequest):
     result = run_agent(request.question)
     return result
+
+@app.post("/ask/stream")
+def ask_stream(request: QueryRequest):
+    def events():
+        for event, data in stream_agent(request.question):
+            yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
 
 @app.get("/")
 def home():

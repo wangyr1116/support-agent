@@ -1,0 +1,3 @@
+{"ticket_id":"T1001","request_id":"req-001","status_code":422,"detail":"body.email: Field required","payload":{"email_address":"demo@example.test"}}
+{"ticket_id":"T1001","request_id":"req-002","status_code":422,"detail":"body.email: Invalid email format","payload":{"email":"invalid"}}
+{"ticket_id":"T1001","request_id":"req-003","status_code":422,"detail":"body.email: Field required","payload":{}}

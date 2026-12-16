@@ -7,10 +7,7 @@ dependencies = [
     "mcp>=1.27,<2",
     "requests>=2.32,<3",
     "fastapi",
+    "httpx",
     "pydantic>=2,<3",
     "uvicorn",
-]
-[project.optional-dependencies]
-test = [
-    "httpx",
 ]
