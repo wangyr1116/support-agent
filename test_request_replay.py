@@ -293,7 +293,29 @@ def test_api_persists_replay():
     print("API 自动复测与结果持久化验证通过")
 
 
+def test_live_validation_capture():
+    with TemporaryDirectory() as folder, patch.object(task_store, "DB_PATH", Path(folder) / "tasks.db"):
+        client = TestClient(app)
+        failure = client.post(
+            "/demo/test/users/T1001",
+            json={"email_address": "demo@example.test", "unrelated": "discard this"},
+        )
+        assert failure.status_code == 422
+        request_id = failure.json()["request_id"]
+        assert failure.headers["X-Request-ID"] == request_id
+        assert request_evidence.find_request_evidence(request_id, "T9999") is None
+        captured = request_evidence.find_request_evidence(request_id, "T1001")
+        assert captured["source"] == "local_validation"
+        assert captured["payload"] == {"email_address": "demo@example.test"}
+        assert "body.email" in captured["detail"]
+
+        plain_failure = client.post("/demo/replay/users", json={})
+        assert plain_failure.status_code == 422
+        assert "X-Request-ID" not in plain_failure.headers
+
+
 if __name__ == "__main__":
+    test_live_validation_capture()
     test_domain_rules()
     test_non_validation_failures_are_not_auto_renamed()
     test_http_replay_executor()

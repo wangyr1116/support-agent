@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
+from task_store import load_request_validation_log
 
 
 LOG_PATH = Path(__file__).with_name("demo_request_logs.jsonl")
@@ -48,7 +49,7 @@ def _is_nonempty_string(value):
 
 
 def find_request_evidence(request_id, ticket_id=None):
-    """Find one synthetic request log by request_id, optionally constrained by ticket."""
+    """Find a captured validation error or a bundled offline example."""
     if not _is_nonempty_string(request_id):
         return None
     request_id = request_id.strip()
@@ -57,6 +58,10 @@ def find_request_evidence(request_id, ticket_id=None):
         if not _is_nonempty_string(ticket_id):
             return None
         ticket_id = ticket_id.strip()
+
+    captured = load_request_validation_log(request_id, ticket_id)
+    if captured is not None:
+        return captured
 
     with LOG_PATH.open(encoding="utf-8") as log:
         for line in log:

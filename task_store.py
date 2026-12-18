@@ -6,6 +6,39 @@ from pathlib import Path
 DB_PATH = Path(__file__).with_name("agent_tasks.db")
 
 
+def save_request_validation_log(record):
+    with closing(sqlite3.connect(DB_PATH)) as connection, connection:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS request_validation_logs (
+                request_id TEXT PRIMARY KEY,
+                ticket_id TEXT NOT NULL,
+                record_json TEXT NOT NULL
+            )
+        """)
+        connection.execute(
+            "INSERT INTO request_validation_logs VALUES (?, ?, ?)",
+            (record["request_id"], record["ticket_id"], json.dumps(record, ensure_ascii=False)),
+        )
+
+
+def load_request_validation_log(request_id, ticket_id=None):
+    if not DB_PATH.exists():
+        return None
+
+    with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True)) as connection:
+        table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'request_validation_logs'"
+        ).fetchone()
+        if table is None:
+            return None
+        row = connection.execute(
+            "SELECT record_json FROM request_validation_logs "
+            "WHERE request_id = ? AND (? IS NULL OR ticket_id = ?)",
+            (request_id, ticket_id, ticket_id),
+        ).fetchone()
+    return json.loads(row[0]) if row else None
+
+
 def save_checkpoint(task_id, ticket, next_step):
     with closing(sqlite3.connect(DB_PATH)) as connection:
         connection.execute("""

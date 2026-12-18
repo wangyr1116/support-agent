@@ -1,9 +1,12 @@
 import json
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from agent import run_agent, stream_agent
 from uuid import uuid4
 from task_workflow import resume_task, start_task
@@ -13,6 +16,7 @@ from task_store import (
     load_search_result,
     request_ticket_retest,
     resolve_ticket_task,
+    save_request_validation_log,
     save_ticket_advice,
     save_ticket_auto_retest,
     save_ticket_detail,
@@ -26,8 +30,10 @@ from request_evidence import (
     retest_demo_request,
 )
 from diagnostics import log_event
+from m2_api import router as m2_router
 
 app = FastAPI(title="Support Agent")
+app.include_router(m2_router)
 
 
 class QueryRequest(BaseModel):
@@ -54,6 +60,43 @@ def demo_http_replay_user(payload: DemoEmailRequest):
         "email": payload.email,
         "executed_by": "isolated_local_test_endpoint",
     }
+
+
+@app.post("/demo/test/users/{ticket_id}")
+def demo_capture_user(ticket_id: str, payload: DemoEmailRequest):
+    """Validate an input on the test service, without creating a user."""
+    return demo_http_replay_user(payload)
+
+
+@app.exception_handler(RequestValidationError)
+async def capture_demo_validation_error(request: Request, exc: RequestValidationError):
+    if request.scope.get("endpoint") is not demo_capture_user:
+        return await request_validation_exception_handler(request, exc)
+
+    request_id = uuid4().hex
+    errors = [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]
+    detail = "; ".join(
+        f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in errors
+    )
+    body = exc.body if isinstance(exc.body, dict) else {}
+    # Replay needs only the configured demo fields, never headers or the whole request body.
+    payload = {
+        key: body[key] for key in ("email", "email_address")
+        if isinstance(body.get(key), str) and len(body[key]) <= 254
+    }
+    await run_in_threadpool(save_request_validation_log, {
+        "request_id": request_id,
+        "ticket_id": request.path_params["ticket_id"],
+        "status_code": 422,
+        "detail": detail,
+        "payload": payload,
+        "source": "local_validation",
+    })
+    return JSONResponse(
+        status_code=422,
+        content={"request_id": request_id, "detail": errors},
+        headers={"X-Request-ID": request_id},
+    )
 
 
 @app.post("/ticket-tasks")
@@ -111,6 +154,7 @@ def submit_request_evidence(task_id: str, request: RequestEvidenceRequest):
         return {"ok": False, "data": None, "error": "未找到此工单对应的请求日志，请手动补充报错详情"}
 
     source = {key: evidence[key] for key in ("request_id", "status_code")}
+    source["source"] = evidence.get("source", "fixture")
     if not save_ticket_detail(task_id, {**ticket, "request_evidence": source}, evidence["detail"]):
         return {"ok": False, "data": None, "error": "任务已不在等待详情阶段"}
 
@@ -229,4 +273,10 @@ def ask_stream(request: QueryRequest):
 @app.get("/")
 def home():
     page = Path(__file__).resolve().parent / "static" / "index.html"
+    return FileResponse(page)
+
+
+@app.get("/m2")
+def m2_home():
+    page = Path(__file__).resolve().parent / "static" / "m2.html"
     return FileResponse(page)

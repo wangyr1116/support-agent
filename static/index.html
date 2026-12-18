@@ -63,7 +63,7 @@
       <p id="task-status" class="muted" role="status"></p>
       <div id="task-progress" class="task-progress" hidden></div>
       <form id="task-evidence" hidden>
-        <label for="request-id">请求编号（演示可用 req-001、req-002 或 req-003）</label>
+        <label for="request-id">请求编号（粘贴测试接口返回的 request_id）</label>
         <input id="request-id" class="task-input" required>
         <div class="examples"><button class="task-action">查请求日志并检索</button></div>
       </form>
@@ -189,7 +189,7 @@
     add(progress, 'p', `已查工单 · ${ticket.status ?? '未记录状态'}`);
     if (ticket.request_evidence) {
       const evidence = ticket.request_evidence;
-      add(progress, 'p', `演示请求日志 · ${evidence.request_id} · HTTP ${evidence.status_code}`);
+      add(progress, 'p', `${evidence.source === 'local_validation' ? '本地校验日志' : '示例请求日志'} · ${evidence.request_id} · HTTP ${evidence.status_code}`);
     }
     if (ticket.detail) add(progress, 'p', `已提交详情 · ${ticket.detail}`, 'answer');
     for (const [index, round] of (ticket.round_history ?? []).entries()) {

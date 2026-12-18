@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>M2 退款工单排障台</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; color: #172033; background: #f5f7fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: 20px 28px; background: #101828; color: white; }
+    header h1 { margin: 0 0 6px; font-size: 22px; }
+    header p { margin: 0; color: #cbd5e1; font-size: 13px; }
+    main { display: grid; grid-template-columns: 390px 1fr; gap: 18px; padding: 18px 24px; }
+    .card { background: white; border: 1px solid #e4e7ec; border-radius: 12px; padding: 16px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+    .row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    select, button, input { border: 1px solid #d0d5dd; border-radius: 8px; padding: 8px 10px; font-size: 13px; background: white; }
+    button.primary { background: #175cd3; color: white; border-color: #175cd3; cursor: pointer; }
+    button.ghost { background: #f9fafb; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .ticket { width: 100%; text-align: left; border: 1px solid #e4e7ec; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: white; cursor: pointer; }
+    .ticket.active { border-color: #175cd3; box-shadow: 0 0 0 2px rgba(23,92,211,.12); }
+    .ticket strong { display: block; font-size: 13px; margin-bottom: 5px; word-break: break-all; }
+    .meta { color: #667085; font-size: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { display: inline-block; border-radius: 999px; padding: 2px 8px; background: #eef2f6; font-size: 12px; }
+    .badge.green { background: #dcfae6; color: #067647; }
+    .badge.red { background: #fee4e2; color: #b42318; }
+    .badge.yellow { background: #fef0c7; color: #b54708; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #0b1220; color: #e5e7eb; padding: 12px; border-radius: 10px; font-size: 12px; max-height: 320px; overflow: auto; }
+    h2 { font-size: 16px; margin: 18px 0 8px; }
+    h2:first-child { margin-top: 0; }
+    .muted { color: #667085; font-size: 13px; }
+    .run { border: 1px solid #e4e7ec; border-radius: 10px; padding: 12px; margin-top: 10px; }
+    .run-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+    ul { margin: 8px 0; padding-left: 20px; font-size: 13px; }
+    .error { color: #b42318; }
+    a { color: #175cd3; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>M2 退款工单排障台</h1>
+  <p>工单自动关联 request_id；Agent 只查询证据和执行门户预定义沙箱用例，不能自造金额、SQL 或新幂等键。</p>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <select id="statusFilter">
+        <option value="">全部状态</option>
+        <option value="submitted">submitted</option>
+        <option value="investigating">investigating</option>
+        <option value="pending_user_verification">pending_user_verification</option>
+        <option value="resolved">resolved</option>
+      </select>
+      <button class="ghost" onclick="loadTickets()">刷新</button>
+    </div>
+    <div id="ticketList" class="muted">加载中…</div>
+  </section>
+
+  <section class="card">
+    <div id="empty" class="muted">请选择左侧工单。</div>
+    <div id="detail" hidden>
+      <div class="row">
+        <div>
+          <strong id="ticketId"></strong>
+          <div class="meta" style="margin-top:6px">
+            <span id="ticketStatus" class="badge"></span>
+            <span id="requestId" class="muted"></span>
+          </div>
+        </div>
+        <span style="flex:1"></span>
+        <button class="primary" id="diagnoseBtn" onclick="diagnose()">启动/继续诊断</button>
+        <button class="ghost" onclick="loadRuns()">刷新 Run</button>
+      </div>
+
+      <h2>失败证据</h2>
+      <pre id="evidence"></pre>
+
+      <h2>排障 Runs</h2>
+      <div id="runs"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+let currentTicket = null;
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, s => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[s]));
+}
+function badgeClass(status) {
+  if (["replay_passed", "resolved", "synced"].includes(status)) return "green";
+  if (["replay_failed", "failed"].includes(status)) return "red";
+  if (["blocked", "pending", "investigating"].includes(status)) return "yellow";
+  return "";
+}
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const body = await response.json();
+  if (!response.ok || body.ok === false) throw new Error(JSON.stringify(body.error || body));
+  return body.data;
+}
+async function loadTickets() {
+  const status = document.getElementById("statusFilter").value;
+  const box = document.getElementById("ticketList");
+  try {
+    const tickets = await api(`/api/m2/tickets${status ? `?status=${encodeURIComponent(status)}` : ""}`);
+    if (!tickets.length) { box.innerHTML = '<span class="muted">暂无工单。</span>'; return; }
+    box.innerHTML = tickets.map(t => `
+      <button class="ticket ${currentTicket === t.ticket_id ? "active" : ""}" onclick="openTicket('${t.ticket_id}')">
+        <strong>${esc(t.ticket_id)}</strong>
+        <div class="meta">
+          <span class="badge ${badgeClass(t.status)}">${esc(t.status)}</span>
+          <span>${esc(t.request_id || "无 request_id")}</span>
+        </div>
+      </button>`).join("");
+  } catch (e) {
+    box.innerHTML = `<span class="error">门户不可用：${esc(e.message)}</span>`;
+  }
+}
+async function openTicket(ticketId) {
+  currentTicket = ticketId;
+  document.getElementById("empty").hidden = true;
+  document.getElementById("detail").hidden = false;
+  document.getElementById("ticketId").textContent = ticketId;
+  document.getElementById("evidence").textContent = "加载中…";
+  document.getElementById("runs").innerHTML = "";
+  await Promise.all([loadTicketDetail(), loadRuns(), loadTickets()]);
+}
+async function loadTicketDetail() {
+  try {
+    const data = await api(`/api/m2/tickets/${encodeURIComponent(currentTicket)}`);
+    document.getElementById("ticketStatus").textContent = data.ticket.status;
+    document.getElementById("ticketStatus").className = `badge ${badgeClass(data.ticket.status)}`;
+    document.getElementById("requestId").textContent = data.ticket.request_id || "";
+    document.getElementById("evidence").textContent = JSON.stringify(data.failure, null, 2);
+  } catch (e) {
+    document.getElementById("evidence").textContent = `加载失败：${e.message}`;
+  }
+}
+async function diagnose() {
+  const btn = document.getElementById("diagnoseBtn");
+  btn.disabled = true; btn.textContent = "诊断中…";
+  try {
+    await api(`/api/m2/tickets/${encodeURIComponent(currentTicket)}/runs`, {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"
+    });
+    await Promise.all([loadRuns(), loadTicketDetail(), loadTickets()]);
+  } catch (e) {
+    alert(`诊断失败：${e.message}`);
+  } finally {
+    btn.disabled = false; btn.textContent = "启动/继续诊断";
+  }
+}
+async function retryCallback(runId) {
+  try {
+    await api(`/api/m2/runs/${encodeURIComponent(runId)}/retry-callback`, {method: "POST"});
+    await loadRuns();
+  } catch (e) { alert(`回填重试失败：${e.message}`); }
+}
+function renderAssertions(items) {
+  if (!items || !items.length) return "";
+  return `<ul>${items.map(a => `<li>${esc(a.name)}：${a.passed ? "✅" : "❌"} ${esc(a.detail || "")}</li>`).join("")}</ul>`;
+}
+async function loadRuns() {
+  const box = document.getElementById("runs");
+  try {
+    const runs = await api(`/api/m2/tickets/${encodeURIComponent(currentTicket)}/runs`);
+    if (!runs.length) { box.innerHTML = '<span class="muted">还没有诊断 run。</span>'; return; }
+    box.innerHTML = runs.map(r => `
+      <div class="run">
+        <div class="run-head">
+          <strong>${esc(r.run_id)}</strong>
+          <span>
+            <span class="badge ${badgeClass(r.status)}">${esc(r.status)}</span>
+            <span class="badge ${badgeClass(r.callback_status)}">回填：${esc(r.callback_status)}</span>
+          </span>
+        </div>
+        <p>${esc(r.diagnosis || "")}</p>
+        ${renderAssertions(r.replay && r.replay.assertions)}
+        ${r.callback_error ? `<p class="error">回填错误：${esc(r.callback_error)}</p>` : ""}
+        <details><summary>工具轨迹</summary><pre>${esc(JSON.stringify(r.tool_trace, null, 2))}</pre></details>
+        <details><summary>复测请求/响应</summary><pre>${esc(JSON.stringify({request:r.replay?.replay_request,response:r.replay?.replay_response}, null, 2))}</pre></details>
+        ${r.callback_status !== "synced" ? `<button class="ghost" onclick="retryCallback('${esc(r.run_id)}')">重试回填</button>` : ""}
+      </div>`).join("");
+  } catch (e) {
+    box.innerHTML = `<span class="error">Run 加载失败：${esc(e.message)}</span>`;
+  }
+}
+document.getElementById("statusFilter").addEventListener("change", loadTickets);
+loadTickets();
+</script>
+</body>
+</html>
