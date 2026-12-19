@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>M3 模糊工单诊断对照</title>
+  <style>
+    :root { --primary:#207379; --bg:#f6f8f9; --line:#dfe7e8; --text:#1f2d2f; --muted:#66777a; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; }
+    header { padding:18px 28px; background:#fff; border-bottom:1px solid var(--line); }
+    header h1 { margin:0; font-size:20px; color:var(--primary); }
+    header p { margin:4px 0 0; color:var(--muted); }
+    main { display:grid; grid-template-columns:360px 1fr; gap:18px; padding:18px 28px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+    h2 { font-size:15px; margin:0 0 12px; }
+    label { display:block; font-weight:600; margin:10px 0 4px; }
+    input,textarea,select { width:100%; border:1px solid #cbd6d8; border-radius:8px; padding:8px 10px; font:inherit; }
+    textarea { min-height:82px; resize:vertical; }
+    button { border:0; border-radius:8px; background:var(--primary); color:#fff; padding:8px 14px; cursor:pointer; font-weight:600; }
+    button.secondary { background:#e8f1f1; color:var(--primary); }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .ticket { width:100%; text-align:left; background:#fff; border:1px solid var(--line); border-radius:8px; padding:9px; margin:7px 0; cursor:pointer; }
+    .ticket.active { border-color:var(--primary); box-shadow:0 0 0 2px rgba(32,115,121,.12); }
+    .ticket small { color:var(--muted); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:12px 0; }
+    .metric { background:#f1f7f7; border-radius:10px; padding:10px; }
+    .metric b { display:block; font-size:18px; color:var(--primary); }
+    pre { white-space:pre-wrap; word-break:break-word; background:#0f2022; color:#d8efef; padding:12px; border-radius:10px; max-height:360px; overflow:auto; font-size:12px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th,td { border-bottom:1px solid var(--line); padding:7px; text-align:left; vertical-align:top; }
+    th { color:var(--muted); background:#fafcfc; }
+    .badge { display:inline-block; border-radius:999px; padding:2px 8px; background:#e8f1f1; color:var(--primary); font-weight:700; }
+    .error { color:#b42318; }
+    .muted { color:var(--muted); }
+  </style>
+</head>
+<body>
+<header>
+  <h1>M3 模糊工单 · Workflow / Agent 对照</h1>
+  <p>只读证据查询由同一组 MCP 风格工具提供；退款复测仍走门户白名单受控执行器。</p>
+</header>
+<main>
+  <section>
+    <div class="card">
+      <h2>新建模糊工单</h2>
+      <label>自然语言问题</label>
+      <textarea id="description" placeholder="例如：退款接口超时，不确定是否成功，只有订单号 ORDER-PAID-001。"></textarea>
+      <label>订单号（可选）</label>
+      <input id="orderNo" placeholder="ORDER-..." />
+      <label>退款号（可选）</label>
+      <input id="refundId" placeholder="R..." />
+      <label>幂等键（可选）</label>
+      <input id="idemKey" placeholder="idem-..." />
+      <div class="row" style="margin-top:12px">
+        <button id="createBtn" onclick="createTicket()">保存工单</button>
+        <button class="secondary" onclick="loadTickets()">刷新列表</button>
+      </div>
+      <p id="createMsg" class="muted"></p>
+    </div>
+    <div class="card">
+      <h2>工单列表</h2>
+      <div id="ticketList" class="muted">加载中…</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">诊断运行</h2>
+        <div class="row">
+          <select id="mode">
+            <option value="workflow">固定 Workflow</option>
+            <option value="agent">动态 Agent（真实 MCP/LLM）</option>
+          </select>
+          <button id="runBtn" onclick="runDiagnosis()">开始诊断</button>
+        </div>
+      </div>
+      <p id="selectedTicket" class="muted">尚未选择工单。</p>
+      <div id="runMsg"></div>
+    </div>
+    <div id="result" style="display:none">
+      <div class="card">
+        <h2>诊断结论</h2>
+        <div id="diagnosis"></div>
+        <div class="metrics">
+          <div class="metric"><b id="mDuration">-</b><span>耗时 ms</span></div>
+          <div class="metric"><b id="mTools">-</b><span>工具调用</span></div>
+          <div class="metric"><b id="mTokens">-</b><span>Token</span></div>
+          <div class="metric"><b id="mStatus">-</b><span>Run 状态</span></div>
+        </div>
+        <p id="replay"></p>
+      </div>
+      <div class="card">
+        <h2>工具轨迹</h2>
+        <table>
+          <thead><tr><th>#</th><th>类型/工具</th><th>参数</th><th>结果/错误</th><th>耗时</th></tr></thead>
+          <tbody id="traceBody"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>原始 Run JSON</h2>
+        <pre id="raw"></pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+let currentTicket = new URLSearchParams(location.search).get('ticket');
+let tickets = [];
+let draftSubmissionKey = crypto.randomUUID();
+let selectionVersion = 0;
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+function short(value, n=220) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  return esc(text.length > n ? text.slice(0,n) + '…' : text);
+}
+async function api(url, options) {
+  const resp = await fetch(url, {headers:{'Content-Type':'application/json'}, ...options});
+  const body = await resp.json();
+  if (!resp.ok || body.ok === false) throw new Error(JSON.stringify(body.error || body));
+  return body.data;
+}
+async function loadTickets() {
+  try {
+    tickets = await api('/api/m3/tickets');
+    document.getElementById('ticketList').innerHTML = tickets.length ? tickets.map(t => `
+      <button class="ticket ${currentTicket===t.ticket_id?'active':''}" onclick="selectTicket('${t.ticket_id}')">
+        <span class="badge">${esc(t.ticket_kind || 'failure')}</span>
+        <b>${esc(t.ticket_id)}</b> · ${esc(t.status)}
+        <small>${esc(t.description)}</small>
+      </button>`).join('') : '<span class="muted">暂无工单</span>';
+  } catch (e) { document.getElementById('ticketList').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+}
+async function selectTicket(id) {
+  currentTicket = id;
+  const version = ++selectionVersion;
+  history.replaceState(null, '', '?ticket=' + encodeURIComponent(id));
+  document.getElementById('result').style.display = 'none';
+  const t = tickets.find(x => x.ticket_id === id);
+  document.getElementById('selectedTicket').innerHTML = `<b>${esc(id)}</b><br>${esc(t?.description || '')}`;
+  try {
+    const runs = await api(`/api/m3/tickets/${encodeURIComponent(id)}/runs`);
+    if (version === selectionVersion && runs.length) renderRun(runs[runs.length - 1]);
+  } catch(e) { if (version === selectionVersion) document.getElementById('runMsg').textContent = e.message; }
+  await loadTickets();
+}
+async function createTicket() {
+  const button = document.getElementById('createBtn');
+  if (button.disabled) return;
+  const payload = {
+    submission_key: draftSubmissionKey,
+    description: document.getElementById('description').value.trim(),
+    order_no: document.getElementById('orderNo').value.trim() || null,
+    refund_id: document.getElementById('refundId').value.trim() || null,
+    idempotency_key: document.getElementById('idemKey').value.trim() || null,
+  };
+  if (!payload.description) { document.getElementById('createMsg').textContent = '请填写问题描述'; return; }
+  button.disabled = true;
+  try {
+    const t = await api('/api/m3/tickets', {method:'POST', body:JSON.stringify(payload)});
+    document.getElementById('createMsg').innerHTML = `已创建：${esc(t.ticket_id)}`;
+    draftSubmissionKey = crypto.randomUUID();
+    for (const id of ['description','orderNo','refundId','idemKey']) document.getElementById(id).value = '';
+    currentTicket = t.ticket_id;
+    await loadTickets();
+    selectTicket(t.ticket_id);
+  } catch(e) { document.getElementById('createMsg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+  finally { button.disabled = false; }
+}
+function traceRows(trace) {
+  return (trace || []).map((x,i) => {
+    const name = x.tool || x.type || '-';
+    const args = x.arguments ? short(x.arguments) : short({round:x.round, usage:x.usage});
+    const result = x.failure_reason ? `<span class="error">${short(x.failure_reason)}</span>` : short(x.result || x.summary || x);
+    return `<tr><td>${i+1}</td><td>${esc(name)}</td><td>${args}</td><td>${result}</td><td>${esc(x.duration_ms ?? '')}</td></tr>`;
+  }).join('');
+}
+function renderRun(run) {
+    document.getElementById('result').style.display = 'block';
+    const plan = run.plan || {};
+    const d = plan.diagnosis || {};
+    const metrics = plan.metrics || {};
+    document.getElementById('diagnosis').innerHTML = `
+      <p><span class="badge">${esc(d.root_cause || '-')}</span>
+         <span class="badge">${esc(d.recommended_action || '-')}</span>
+         ${d.evidence_sufficient ? '<span class="badge">证据充分</span>' : '<span class="badge">需补充/人工</span>'}</p>
+      <p>${esc(run.diagnosis || d.summary || '')}</p>`;
+    document.getElementById('mDuration').textContent = metrics.duration_ms ?? '-';
+    document.getElementById('mTools').textContent = metrics.tool_calls ?? '-';
+    document.getElementById('mTokens').textContent = metrics.usage?.total_tokens ?? 0;
+    document.getElementById('mStatus').textContent = run.status;
+    document.getElementById('replay').textContent = run.replay ? `受控复测：${run.replay.status} - ${run.replay.message || ''}` : '未执行受控复测。';
+    document.getElementById('traceBody').innerHTML = traceRows(run.tool_trace);
+    document.getElementById('raw').textContent = JSON.stringify(run, null, 2);
+}
+async function runDiagnosis() {
+  if (!currentTicket) { alert('请先选择工单'); return; }
+  const btn = document.getElementById('runBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const ticket = currentTicket;
+  const version = ++selectionVersion;
+  document.getElementById('runMsg').textContent = '诊断中，真实 Agent 多轮查询可能需要数十秒…';
+  try {
+    const mode = document.getElementById('mode').value;
+    const run = await api(`/api/m3/tickets/${encodeURIComponent(ticket)}/runs`, {
+      method:'POST', body:JSON.stringify({mode, execute_replay:true})
+    });
+    if (version !== selectionVersion) return;
+    renderRun(run);
+    document.getElementById('runMsg').innerHTML = '<span class="muted">完成。</span>';
+  } catch(e) {
+    document.getElementById('runMsg').innerHTML = `<span class="error">${esc(e.message)}</span>`;
+  } finally { btn.disabled = false; }
+}
+loadTickets().then(() => { if (currentTicket) selectTicket(currentTicket); });
+</script>
+</body>
+</html>

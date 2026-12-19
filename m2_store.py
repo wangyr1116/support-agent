@@ -156,6 +156,19 @@ def create_run(
     return get_run(run_id)  # type: ignore[return-value]
 
 
+def claim_run(ticket_id: str, task_id: str, run_id: str, mode: str) -> bool:
+    now = _now()
+    with db() as connection:
+        cursor = connection.execute(
+            """INSERT OR IGNORE INTO m2_runs
+            (run_id, task_id, ticket_id, status, plan_json, tool_trace_json,
+             callback_status, created_at, updated_at)
+            VALUES (?, ?, ?, 'running', ?, '[]', 'pending', ?, ?)""",
+            (run_id, task_id, ticket_id, _json_dump({"mode": mode}), now, now),
+        )
+        return cursor.rowcount == 1
+
+
 def get_run(run_id: str) -> dict[str, Any] | None:
     with db() as connection:
         row = connection.execute(

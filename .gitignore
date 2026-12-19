@@ -2,6 +2,9 @@
 .venv/
 /tickets.db
 /agent_tasks.db
+/data/*.db
+/data/*.db-*
+/data/m3_eval_manifest.json
 
 # Python 缓存与安装生成文件
 __pycache__/

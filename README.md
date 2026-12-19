@@ -6,6 +6,49 @@
 
 ## 功能演示
 
+### 模糊工单与 Agent/Workflow 对照（M3）
+
+M3 与 [API 门户](https://github.com/wangyr1116/api-portal) 的主动报障流程联动：接入方既可以从明确失败记录建单，也可以在门户 `/report` 仅凭自然语言、订单号、退款号、请求编号或幂等键提交 `user_report` 工单。门户允许 `request_id` 为空，使用 `submission_key` 保证同一次主动报障重试幂等，并通过 `ticket_evidence_links` 保存初始标识、用户补充证据和调查发现的证据。
+
+Support 工作台地址为 <http://127.0.0.1:8020/m3>，支持选择固定 Workflow 或动态 Agent，查看诊断结论、证据、工具轨迹、耗时、Token 和受控复测结果。动态 Agent 通过真实 MCP Client 调用 `m3_mcp_server.py` 暴露的 9 个只读工具；Agent 只能建议白名单复测 case，真实退款重放、幂等、事务、行锁和工单状态迁移仍由门户执行器保护。
+
+```powershell
+# 1. 门户使用隔离评测库启动（先按门户 README 启动 3307 MySQL）
+cd D:\llm-learning\api-portal
+$env:DB_NAME="api_portal_test"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8013
+
+# 2. 播种可复现工单（会重建 api_portal_test，禁止对开发库执行）
+.\.venv\Scripts\python.exe scripts\seed_m3_eval.py `
+  --modes workflow,agent `
+  --output D:\llm-learning\support-agent-ticket-rules\data\m3_eval_manifest.json
+
+# 3. 运行 Workflow / Agent 评测
+cd D:\llm-learning\support-agent-ticket-rules
+$env:PORTAL_BASE_URL="http://127.0.0.1:8013"
+$env:M2_DB_PATH="D:\llm-learning\support-agent-ticket-rules\data\m3_eval_runs.db"
+$env:RAG_BASE_URL="http://127.0.0.1:8000"   # 若不启动 RAG，可指向不可用端口并如实记录降级
+
+python scripts\run_m3_eval.py --modes workflow `
+  --output-json data\m3_workflow_results.json `
+  --output-md docs\M3_WORKFLOW_RESULTS.md
+
+$env:M2_DB_PATH="D:\llm-learning\support-agent-ticket-rules\data\m3_agent_eval_runs.db"
+$env:DEEPSEEK_API_KEY="从本机安全注入，不要写入仓库"
+python scripts\run_m3_eval.py --modes agent `
+  --output-json data\m3_agent_results.json `
+  --output-md docs\M3_AGENT_RESULTS.md
+```
+
+当前首版为 12 条开发/验收集；最新结果、bad case、架构和源码级调研见：
+
+独立验收已使用正常运行的退款 RAG 重新执行两种模式，结果见 `docs/M3_FINAL_VERIFICATION.md`。原有降级实验仍保留供对照。调查中发现的失败证据可记录为关联证据，自动复测要求工单已绑定该失败请求。
+
+- `docs/M3_EXPERIMENT_REPORT.md`
+- `docs/M3_ARCHITECTURE.md`
+- `docs/M3_RESEARCH_REPORT.md`
+- `docs/M3_DELIVERY.md`
+
 ### 退款接入支持（M2）
 
 联动 [API 接入门户](https://github.com/wangyr1116/api-portal) 与 [RAG 服务](https://github.com/wangyr1116/rag-qa-system)：从门户工单自动取得失败证据，查询订单和退款历史，按固定策略选择隔离复测、原幂等键重放或阻断。门户通过 HTTP 复测入口调用退款业务函数并返回断言；SQLite 保存 run、工具轨迹与待回填结果，稳定 run_id 支持重试回填。配置模型密钥时生成诊断解释，执行决策仍由代码控制。

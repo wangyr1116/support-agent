@@ -83,6 +83,34 @@ class PortalClient:
         result = self._request("GET", f"/api/sandbox/orders/{order_no}/refunds")
         return result.get("data", [])
 
+    def get_refund(self, refund_id: str) -> dict[str, Any]:
+        result = self._request("GET", f"/api/sandbox/refunds/{refund_id}")
+        return result["data"]
+
+    def get_refund_by_idempotency_key(self, idempotency_key: str) -> dict[str, Any]:
+        encoded = urllib.parse.quote(idempotency_key, safe="")
+        result = self._request("GET", f"/api/sandbox/refunds/by-idempotency-key/{encoded}")
+        return result["data"]
+
+    def get_failure_by_request_id(self, request_id: str) -> dict[str, Any]:
+        result = self._request("GET", f"/api/request-failures/{request_id}")
+        return result["data"]
+
+    def get_failure_by_idempotency_key(self, idempotency_key: str) -> dict[str, Any]:
+        encoded = urllib.parse.quote(idempotency_key, safe="")
+        result = self._request("GET", f"/api/request-failures/by-idempotency-key/{encoded}")
+        return result["data"]
+
+    def create_ticket(self, payload: dict[str, Any]) -> dict[str, Any]:
+        result = self._request("POST", "/api/tickets", json=payload)
+        return result["data"]
+
+    def add_evidence_link(self, ticket_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        result = self._request(
+            "POST", f"/api/tickets/{ticket_id}/evidence-links", json=payload
+        )
+        return result["data"]
+
     def start_run(self, ticket_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", f"/api/tickets/{ticket_id}/agent-runs", json=payload)
 

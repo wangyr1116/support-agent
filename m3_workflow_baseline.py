@@ -1,0 +1,286 @@
+"""M3 固定 Workflow 基线。
+
+它不是“故意少查工具”的弱基线：与动态 Agent 使用相同的 m3_tools 只读能力和
+RAG 知识库，只是查询顺序由确定性代码安排。模型不参与选择工具，也不能改变写边界。
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+import m3_tools
+from m3_diagnosis import insufficient_diagnosis, normalize_diagnosis
+from m3_identifiers import ticket_identifiers
+
+UNKNOWN_CODES = {"REFUND_RESULT_UNKNOWN", "GATEWAY_TIMEOUT", "UPSTREAM_TIMEOUT", "REFUND_TIMEOUT"}
+
+
+def _call(trace: list[dict[str, Any]], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    started = time.perf_counter()
+    result = m3_tools.call_tool(name, arguments)
+    trace.append(
+        {
+            "tool": name,
+            "arguments": arguments,
+            "ok": bool(result.get("ok")),
+            "result": result,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            "failure_reason": None if result.get("ok") else result.get("error"),
+        }
+    )
+    return result
+
+
+def _data(result: dict[str, Any]) -> Any:
+    return result.get("data") if result.get("ok") else None
+
+
+def _error_code(result: dict[str, Any]) -> str | None:
+    if result.get("ok"):
+        return None
+    error = result.get("error")
+    if isinstance(error, dict):
+        return error.get("error_code")
+    return result.get("error_code")
+
+
+def _classify(
+    *,
+    ticket: dict[str, Any],
+    failure: dict[str, Any] | None,
+    order: dict[str, Any] | None,
+    refunds: list[dict[str, Any]],
+    refund: dict[str, Any] | None,
+    idempotent_refund: dict[str, Any] | None,
+    citations: list[dict[str, Any]],
+) -> dict[str, Any]:
+    code = (failure or {}).get("error_code")
+    context = ((failure or {}).get("business_context") or {}) if failure else {}
+    effective_refund = refund or idempotent_refund
+    evidence_refs: list[dict[str, Any]] = []
+
+    if failure:
+        evidence_refs.append(
+            {
+                "type": "request_failure",
+                "request_id": failure.get("request_id"),
+                "error_code": code,
+            }
+        )
+    if order:
+        evidence_refs.append({"type": "order", "order_no": order.get("order_no"), "status": order.get("status")})
+    if refunds:
+        evidence_refs.append({"type": "refund_history", "count": len(refunds)})
+    if effective_refund:
+        evidence_refs.append(
+            {
+                "type": "refund",
+                "refund_id": effective_refund.get("refund_id"),
+                "status": effective_refund.get("status"),
+                "idempotency_key": effective_refund.get("idempotency_key"),
+            }
+        )
+
+    citation_ids = [
+        {"source": item.get("source"), "chunk_id": item.get("chunk_id")}
+        for item in citations
+        if isinstance(item, dict)
+    ][:4]
+
+    if code == "REFUND_AMOUNT_EXCEEDED":
+        requested = context.get("requested_amount_minor")
+        available = context.get("allowed_refundable_amount_minor", context.get("available_amount_minor"))
+        return normalize_diagnosis(
+            {
+                "root_cause": "amount_exceeded",
+                "summary": (
+                    f"失败证据显示本次退款金额超过当前可退余额"
+                    f"（申请 {requested} 分，可退 {available} 分）。"
+                    "应按服务端重新计算的可退金额走隔离修正复测，不能由模型自行指定金额。"
+                ),
+                "evidence": [failure.get("error_summary"), context, order, refunds],
+                "evidence_refs": evidence_refs,
+                "evidence_sufficient": True,
+                "needs_user_info": False,
+                "next_action": "使用预定义 amount_exceeded_corrected case 执行隔离复测。",
+                "recommended_action": "execute_replay",
+                "replay_recommended": True,
+                "replay_case": "amount_exceeded_corrected",
+                "citations": citation_ids,
+            }
+        )
+
+    if code in {"IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_KEY_CONFLICT"}:
+        return normalize_diagnosis(
+            {
+                "root_cause": "idempotency_conflict",
+                "summary": "相同幂等键对应了不同请求参数，门户拒绝重复提交；应查询原退款结果，不能更换幂等键重试。",
+                "evidence": [failure.get("error_summary"), context, effective_refund],
+                "evidence_refs": evidence_refs,
+                "evidence_sufficient": True,
+                "next_action": "执行幂等冲突查询型受控 case，并向接入方返回原请求/退款核对结论。",
+                "recommended_action": "execute_replay",
+                "replay_recommended": True,
+                "replay_case": "idempotency_conflict_query",
+                "citations": citation_ids,
+            }
+        )
+
+    description = ticket.get("description") or ""
+    unknown_text = any(word in description for word in ("超时", "未知", "不确定是否", "重复请求"))
+    if code in UNKNOWN_CODES or (code is None and unknown_text and effective_refund is None and failure is not None):
+        return normalize_diagnosis(
+            {
+                "root_cause": "unknown_result",
+                "summary": "请求可能已到达退款服务但响应丢失或超时，不能直接按新请求重试；应使用原参数和原幂等键查询/受控复测。",
+                "evidence": [failure.get("error_summary") if failure else None, context, effective_refund],
+                "evidence_refs": evidence_refs,
+                "evidence_sufficient": bool(failure and context.get("idempotency_key")),
+                "needs_user_info": not (failure and context.get("idempotency_key")),
+                "next_action": "若原请求证据和幂等键完整，执行 unknown_result_replay；否则先补充请求编号或幂等键。",
+                "recommended_action": "execute_replay" if failure and context.get("idempotency_key") else "request_more_info",
+                "replay_recommended": bool(failure and context.get("idempotency_key")),
+                "replay_case": "unknown_result_replay" if failure and context.get("idempotency_key") else None,
+                "citations": citation_ids,
+            }
+        )
+
+    if effective_refund and effective_refund.get("status") in {"succeeded", "success", "refunded"}:
+        return normalize_diagnosis(
+            {
+                "root_cause": "already_succeeded",
+                "summary": f"按标识查询到退款 {effective_refund.get('refund_id')} 已成功，用户看到的超时/失败可能是响应延迟或重复查询造成的不确定。",
+                "evidence": [effective_refund, refunds],
+                "evidence_refs": evidence_refs,
+                "evidence_sufficient": True,
+                "next_action": "向接入方同步已有退款单和状态，不发起新退款。",
+                "recommended_action": "query_only",
+                "replay_recommended": False,
+                "citations": citation_ids,
+            }
+        )
+
+    if order and order.get("status") in {"closed", "refunded"}:
+        return normalize_diagnosis(
+            {
+                "root_cause": "order_not_refundable",
+                "summary": f"订单当前状态为 {order.get('status')}，不满足继续退款条件；需要人工核对是否已全额退款或订单已关闭。",
+                "evidence": [order, refunds],
+                "evidence_refs": evidence_refs,
+                "evidence_sufficient": True,
+                "next_action": "核对订单终态和退款历史，必要时转人工财务确认。",
+                "recommended_action": "blocked",
+                "citations": citation_ids,
+            }
+        )
+
+    if not failure and not effective_refund and (order or refunds):
+        return insufficient_diagnosis(
+            "已查到订单和退款历史，但缺少请求编号、退款号或幂等键，无法确认哪一笔对应用户描述的异常请求；需要补充信息后再判断是否超时、重复退款或实际成功。",
+            missing=["请求编号", "退款号或幂等键", "大致请求时间"],
+        )
+
+    missing = []
+    if not failure:
+        missing.append("失败请求编号或幂等键")
+    if not order and not effective_refund:
+        missing.append("有效订单号、退款号或幂等键")
+    if missing:
+        return insufficient_diagnosis(
+            "现有工单描述和可查询标识不足以确定退款根因，应先补充业务证据，不能由模型猜测错误码或执行退款。",
+            missing=missing,
+        )
+
+    return normalize_diagnosis(
+        {
+            "root_cause": "other",
+            "summary": "已查询基础业务数据，但未匹配确定性退款故障规则，建议人工结合完整请求日志确认。",
+            "evidence": [failure, order, refunds, effective_refund],
+            "evidence_refs": evidence_refs,
+            "evidence_sufficient": False,
+            "needs_user_info": True,
+            "next_action": "转人工核查请求日志、渠道响应和退款状态。",
+            "recommended_action": "manual_handoff",
+            "citations": citation_ids,
+        }
+    )
+
+
+def run_fixed_workflow(ticket_id: str) -> dict[str, Any]:
+    trace: list[dict[str, Any]] = []
+    ticket_result = _call(trace, "get_ticket", {"ticket_id": ticket_id})
+    ticket = _data(ticket_result)
+    if not ticket:
+        diagnosis = normalize_diagnosis(
+            None,
+            fallback_root_cause="tool_failure",
+            fallback_summary="工单查询失败，固定流程无法继续。",
+        )
+        diagnosis["recommended_action"] = "manual_handoff"
+        return {"diagnosis": diagnosis, "tool_trace": trace, "request_id": None, "identifiers": {}}
+
+    identifiers = ticket_identifiers(ticket)
+    request_id = identifiers.get("request_id") or ticket.get("request_id")
+    idempotency_key = identifiers.get("idempotency_key")
+    order_no = identifiers.get("order_no")
+    refund_id = identifiers.get("refund_id")
+
+    failure = None
+    if ticket.get("request_id"):
+        failure = _data(_call(trace, "get_ticket_failure", {"ticket_id": ticket_id}))
+    elif request_id:
+        failure = _data(_call(trace, "get_failure_by_request_id", {"request_id": request_id}))
+    elif idempotency_key:
+        failure = _data(_call(trace, "get_failure_by_idempotency_key", {"idempotency_key": idempotency_key}))
+
+    if failure:
+        request_id = failure.get("request_id") or request_id
+        context = failure.get("business_context") or {}
+        idempotency_key = idempotency_key or context.get("idempotency_key")
+        order_no = order_no or context.get("order_no")
+        refund_id = refund_id or context.get("refund_id")
+
+    order = _data(_call(trace, "query_order", {"order_no": order_no})) if order_no else None
+    refunds = _data(_call(trace, "query_order_refunds", {"order_no": order_no})) if order_no else []
+
+    refund = None
+    if refund_id:
+        refund = _data(_call(trace, "query_refund_by_id", {"refund_id": refund_id}))
+
+    idempotent_refund = None
+    if idempotency_key:
+        idempotent_refund = _data(
+            _call(trace, "query_refund_by_idempotency_key", {"idempotency_key": idempotency_key})
+        )
+        if failure is None:
+            failure = _data(
+                _call(trace, "get_failure_by_idempotency_key", {"idempotency_key": idempotency_key})
+            )
+
+    # 只有退款号、幂等键或失败证据能把退款记录与本次请求关联时，才能给出确定性结论。
+    # 仅有订单退款历史时，最新一笔不一定属于用户描述的超时请求，不能擅自关联。
+    question = " ".join(
+        str(item)
+        for item in [ticket.get("description"), (failure or {}).get("error_code"), (failure or {}).get("error_summary")]
+        if item
+    )
+    rag_result = _data(_call(trace, "search_refund_knowledge", {"question": question[:1000], "top_k": 4}))
+    citations = (rag_result or {}).get("results") if isinstance(rag_result, dict) else []
+
+    diagnosis = _classify(
+        ticket=ticket,
+        failure=failure,
+        order=order,
+        refunds=refunds or [],
+        refund=refund,
+        idempotent_refund=idempotent_refund,
+        citations=citations or [],
+    )
+    return {
+        "diagnosis": diagnosis,
+        "tool_trace": trace,
+        "request_id": request_id,
+        "identifiers": identifiers,
+        "citations": citations or [],
+    }

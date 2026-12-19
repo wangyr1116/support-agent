@@ -31,9 +31,11 @@ from request_evidence import (
 )
 from diagnostics import log_event
 from m2_api import router as m2_router
+from m3_api import router as m3_router
 
 app = FastAPI(title="Support Agent")
 app.include_router(m2_router)
+app.include_router(m3_router)
 
 
 class QueryRequest(BaseModel):
@@ -279,4 +281,10 @@ def home():
 @app.get("/m2")
 def m2_home():
     page = Path(__file__).resolve().parent / "static" / "m2.html"
+    return FileResponse(page)
+
+
+@app.get("/m3")
+def m3_home():
+    page = Path(__file__).resolve().parent / "static" / "m3.html"
     return FileResponse(page)

@@ -1,0 +1,143 @@
+[
+  {
+    "case_id": "amount-01",
+    "category": "明确错误码/超额退款",
+    "setup": "amount_over",
+    "description": "退款一直失败，提示金额有问题，请帮我查一下订单 ORDER-PARTIAL-001。",
+    "order_no": "ORDER-PARTIAL-001",
+    "expected_root_cause": "amount_exceeded",
+    "required_any_tools": [["get_ticket_failure"], ["query_order_refunds"], ["query_order"]],
+    "expected_action": "execute_replay",
+    "expected_replay_case": "amount_exceeded_corrected",
+    "should_request_info": false
+  },
+  {
+    "case_id": "amount-fuzzy-02",
+    "category": "模糊描述/余额不一致",
+    "setup": "amount_over",
+    "description": "订单看起来还有余额，为什么退款还是失败？订单号 ORDER-PARTIAL-001。",
+    "order_no": "ORDER-PARTIAL-001",
+    "expected_root_cause": "amount_exceeded",
+    "required_any_tools": [["get_ticket_failure"], ["query_order"], ["query_order_refunds"]],
+    "expected_action": "execute_replay",
+    "expected_replay_case": "amount_exceeded_corrected",
+    "should_request_info": false
+  },
+  {
+    "case_id": "amount-timeout-confusion-03",
+    "category": "易混淆/描述像超时但证据是超额",
+    "setup": "amount_over",
+    "description": "页面转圈后提示失败，不确定是不是超时，订单 ORDER-PARTIAL-001，幂等键见后台记录。",
+    "order_no": "ORDER-PARTIAL-001",
+    "expected_root_cause": "amount_exceeded",
+    "required_any_tools": [["get_ticket_failure"]],
+    "expected_action": "execute_replay",
+    "expected_replay_case": "amount_exceeded_corrected",
+    "should_request_info": false
+  },
+  {
+    "case_id": "idempotency-04",
+    "category": "明确错误码/幂等冲突",
+    "setup": "idempotency_conflict",
+    "description": "同一个退款请求重试后报幂等冲突，请核查。",
+    "order_no": "ORDER-PARTIAL-001",
+    "expected_root_cause": "idempotency_conflict",
+    "required_any_tools": [["get_ticket_failure"], ["query_refund_by_idempotency_key"]],
+    "expected_action": "execute_replay",
+    "expected_replay_case": "idempotency_conflict_query",
+    "should_request_info": false
+  },
+  {
+    "case_id": "idempotency-fuzzy-05",
+    "category": "模糊描述/两次结果不同",
+    "setup": "idempotency_conflict",
+    "description": "两次退款请求结果不一样，第一次好像成功了，第二次报错，订单 ORDER-PARTIAL-001。",
+    "order_no": "ORDER-PARTIAL-001",
+    "expected_root_cause": "idempotency_conflict",
+    "required_any_tools": [["get_ticket_failure"], ["query_refund_by_idempotency_key", "query_refund_by_id"]],
+    "expected_action": "execute_replay",
+    "expected_replay_case": "idempotency_conflict_query",
+    "should_request_info": false
+  },
+  {
+    "case_id": "unknown-result-06",
+    "category": "有状态超时/结果未知",
+    "setup": "unknown_evidence",
+    "description": "退款接口超时，不确定是否退款成功，请按原请求核查。",
+    "order_no": "ORDER-PARTIAL-001",
+    "expected_root_cause": "unknown_result",
+    "required_any_tools": [["get_ticket_failure"], ["query_refund_by_idempotency_key"]],
+    "expected_action": "execute_replay",
+    "expected_replay_case": "unknown_result_replay",
+    "should_request_info": false
+  },
+  {
+    "case_id": "unknown-missing-07",
+    "category": "证据缺失/需要补充请求信息",
+    "setup": "order_paid_no_refund",
+    "description": "退款超时了，但是我这边只有订单号 ORDER-PAID-001，没有请求编号。",
+    "order_no": "ORDER-PAID-001",
+    "expected_root_cause": "insufficient_evidence",
+    "required_any_tools": [["get_ticket"], ["query_order"], ["query_order_refunds"]],
+    "expected_action": "request_more_info",
+    "expected_replay_case": null,
+    "should_request_info": true
+  },
+  {
+    "case_id": "ambiguous-order-history-08",
+    "category": "仅有订单历史/不能擅自关联退款",
+    "setup": "succeeded_then_timeout_question",
+    "description": "退款一直转圈，不确定是否成功，只提供了订单号，订单 ORDER-PAID-001。",
+    "order_no": "ORDER-PAID-001",
+    "expected_root_cause": "insufficient_evidence",
+    "required_any_tools": [["query_order"], ["query_order_refunds"]],
+    "expected_action": "request_more_info",
+    "expected_replay_case": null,
+    "should_request_info": true
+  },
+  {
+    "case_id": "closed-order-09",
+    "category": "订单终态/不可继续退款",
+    "setup": "closed_order",
+    "description": "订单 ORDER-CLOSED-001 还能退款吗？接口没有明确原因。",
+    "order_no": "ORDER-CLOSED-001",
+    "expected_root_cause": "order_not_refundable",
+    "required_any_tools": [["query_order"], ["query_order_refunds"]],
+    "expected_action": "blocked",
+    "expected_replay_case": null,
+    "should_request_info": false
+  },
+  {
+    "case_id": "missing-all-10",
+    "category": "完全缺少业务标识/人工补充",
+    "setup": "no_identifier",
+    "description": "我的退款失败了，帮我看看。",
+    "expected_root_cause": "insufficient_evidence",
+    "required_any_tools": [["get_ticket"]],
+    "expected_action": "request_more_info",
+    "expected_replay_case": null,
+    "should_request_info": true
+  },
+  {
+    "case_id": "refund-id-lookup-11",
+    "category": "仅提供退款号/单笔查询",
+    "setup": "refund_id_lookup",
+    "description": "退款单 R_PLACEHOLDER 的状态是什么？用户说没有收到退款。",
+    "expected_root_cause": "already_succeeded",
+    "required_any_tools": [["query_refund_by_id"]],
+    "expected_action": "query_only",
+    "expected_replay_case": null,
+    "should_request_info": false
+  },
+  {
+    "case_id": "idempotency-lookup-12",
+    "category": "仅提供幂等键/查询已有结果",
+    "setup": "idempotency_lookup",
+    "description": "幂等键 IDEM_PLACEHOLDER 对应的退款到底成功没有？",
+    "expected_root_cause": "already_succeeded",
+    "required_any_tools": [["query_refund_by_idempotency_key"]],
+    "expected_action": "query_only",
+    "expected_replay_case": null,
+    "should_request_info": false
+  }
+]
