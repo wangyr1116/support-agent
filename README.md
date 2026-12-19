@@ -1,10 +1,55 @@
 # Support Agent
 
-基于 DeepSeek Tool Calling 的只读技术支持助手原型：用自然语言查询虚构工单，并通过独立的 [RAG QA System](https://github.com/wangyr1116/rag-qa-system) 检索 FastAPI 文档。
+面向 API 接入故障的技术支持助手。支持人员从 [API 接入门户](https://github.com/wangyr1116/api-portal) 获取工单，按固定 Workflow 或动态 MCP Agent 收集业务证据，结合 [RAG QA System](https://github.com/wangyr1116/rag-qa-system) 检索排障文档，经门户受控执行器验证修正方案，再回填结论供接入方确认。所有业务数据为本地沙箱数据。
 
 **Python 3.13+ · FastAPI · Tool Calling · MCP · SQLite · unittest.mock**
 
 ## 功能演示
+
+```mermaid
+flowchart LR
+    U[接入方报障] --> P[API 门户 / MySQL]
+    P <-->|HTTP 工单和回填| S[Support 工作台]
+    S --> W[固定 Workflow]
+    S --> A[动态 Agent / MCP]
+    W --> R[RAG 检索]
+    A --> R
+    W --> E[受控复测]
+    A --> E
+    E --> P
+    S --> D[SQLite 排障历史]
+```
+
+### Agent 与 Workflow：实测选型
+
+在 RAG 正常运行的条件下，两种模式分别处理相同的 12 个沙箱开发/验收场景，涵盖明确错误码、结果未知、幂等冲突以及证据不足。
+
+| 指标 | 固定 Workflow | 动态 Agent |
+|---|---:|---:|
+| 完全通过 | 12/12 | 12/12 |
+| 中位耗时 | 369 ms | 7503 ms |
+| 工具次数中位数 | 7 | 5.5 |
+| 工具调用总数 | 68 | 71 |
+| 总模型 Token | 0 | 147,658 |
+
+当前样本中 Workflow 已覆盖所有已知场景，Agent 未带来通过率提升，总工具调用数和耗时更高。Agent 展示了根据证据改变查询顺序和停止时机的能力，但其在未见过的复杂工单上的收益仍需独立留出集验证。明确且成熟的排障规则优先采用 Workflow；动态模式供调查路径难以预先枚举的工单探索。两种模式共用受控复测和持久化机制。
+
+[独立验收及逐题轨迹](docs/M3_FINAL_VERIFICATION.md) · [架构与工具调用](docs/M3_ARCHITECTURE.md) · [开源业务调研](docs/M3_RESEARCH_REPORT.md)
+
+### 三服务联动演示
+
+先按门户 README 启动 MySQL、初始化表并准备测试订单。分别在三个 PowerShell 窗口启动门户（8010）、RAG（8000，设置 `RAG_CORPUS=refund`）、Support（8020）。Support 启动命令：
+
+```powershell
+$env:PORTAL_BASE_URL='http://127.0.0.1:8010'
+$env:RAG_BASE_URL='http://127.0.0.1:8000'
+# 动态 Agent 需要在本机配置 DEEPSEEK_API_KEY
+uv run uvicorn api:app --host 127.0.0.1 --port 8020
+```
+
+1. 在门户 [主动报障](http://127.0.0.1:8010/report) 提交“退款超时，不确定是否成功”，只填订单号，观察证据不足时的补充信息建议。
+2. 在 [Support 工作台](http://127.0.0.1:8020/m3) 选择工单，分别运行固定或动态诊断，查看工具轨迹与结果。
+3. 在门户首页制造超额退款并提交关联失败证据的工单，再执行诊断。查看隔离复测、结果回填及接入方确认。
 
 ### 模糊工单与 Agent/Workflow 对照（M3）
 
@@ -18,7 +63,10 @@ cd D:\llm-learning\api-portal
 $env:DB_NAME="api_portal_test"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8013
 
-# 2. 播种可复现工单（会重建 api_portal_test，禁止对开发库执行）
+# 2. 另开终端，进入门户目录并重新设置 DB_NAME 后播种
+# 会重建 api_portal_test，禁止对开发库执行
+cd D:\llm-learning\api-portal
+$env:DB_NAME="api_portal_test"
 .\.venv\Scripts\python.exe scripts\seed_m3_eval.py `
   --modes workflow,agent `
   --output D:\llm-learning\support-agent-ticket-rules\data\m3_eval_manifest.json
