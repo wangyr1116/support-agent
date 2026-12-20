@@ -1,9 +1,10 @@
 import json
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DB_PATH = Path(__file__).with_name("agent_tasks.db")
+DB_PATH = Path(os.getenv("TASK_DB_PATH", str(Path(__file__).with_name("agent_tasks.db"))))
 
 
 def save_request_validation_log(record):
