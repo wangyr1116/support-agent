@@ -13,6 +13,8 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
+from trace_context import tracing_headers
+
 
 class PortalUnavailable(RuntimeError):
     """门户连接失败、超时或返回非预期响应。"""
@@ -43,6 +45,8 @@ class PortalClient:
             headers["Content-Type"] = "application/json"
         if "headers" in kwargs:
             headers.update(kwargs["headers"])
+        # 当前诊断链路 ID 优先，避免调用方传入旧 header 切断关联。
+        headers.update(tracing_headers())
 
         request = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:

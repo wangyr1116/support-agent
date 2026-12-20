@@ -9,6 +9,9 @@ from __future__ import annotations
 from mcp.server.fastmcp import FastMCP
 
 import m3_tools
+from trace_context import init_from_env
+
+init_from_env()
 
 mcp = FastMCP("support-refund-diagnostics")
 

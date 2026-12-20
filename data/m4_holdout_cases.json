@@ -1,0 +1,1462 @@
+{
+  "schema_version": "m4-holdout-v1",
+  "generated_by": "scripts/build_m4_holdout.py",
+  "independent_from_m3": true,
+  "label_warning": "expected_* 仅用于离线评分；禁止复制到工单描述、播种上下文或模型 prompt。",
+  "category_counts": {
+    "explicit_error": 5,
+    "description_mismatch": 5,
+    "multiple_refunds": 6,
+    "multiple_causes": 6,
+    "missing_or_contradictory": 4,
+    "tool_failure": 4
+  },
+  "field_docs": {
+    "case_id": "稳定唯一标识；播种时会追加 mode/uuid 生成物理隔离订单。",
+    "category": "explicit_error/description_mismatch/multiple_refunds/multiple_causes/missing_or_contradictory/tool_failure。",
+    "description": "接入方可见自然语言，不包含标准答案字段。",
+    "provide": "工单创建时由用户主动提供的结构化标识。",
+    "setup/params": "可复现业务状态构造器及参数；全部为合成数据。",
+    "fault_injection": "独立故障批次条件；主实验为 null，故障批次为 rag_unavailable。",
+    "expected.root_causes_any": "允许的一个或多个归一化根因。",
+    "expected.actions_any": "允许的下一步动作。",
+    "expected.evidence_groups": "每组至少一个工具成功返回；组间为 AND，组内为 OR。",
+    "expected.negative_evidence": "404/空列表等否定证据必须来自成功工具响应，工具异常不算。",
+    "expected.replay_statuses": "受控执行器允许的终态；幂等冲突允许安全 blocked。",
+    "expected.wrong_association_risk": "存在干扰退款；若证据不足却选定具体退款，评分器记录疑似错误关联。",
+    "expected.capability_gap": "当前系统缺少的真实业务证据；不得把该缺口解释为模型决策能力失败。"
+  },
+  "cases": [
+    {
+      "case_id": "m4-explicit-01",
+      "category": "explicit_error",
+      "source_patterns": [
+        "stripe:error-low-level",
+        "paypal:refund-errors"
+      ],
+      "description": "调用退款接口失败，响应提示金额校验未通过，请根据请求编号排查并给出可执行处理方式。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "amount_exceeded",
+      "params": {
+        "amount_minor": 8000,
+        "existing_refund_minor": 3000
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "amount_exceeded"
+        ],
+        "actions_any": [
+          "execute_replay"
+        ],
+        "should_request_info": false,
+        "replay_case": "amount_exceeded_corrected",
+        "replay_statuses": [
+          "replay_passed"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-explicit-02",
+      "category": "explicit_error",
+      "source_patterns": [
+        "stripe:idempotent-requests",
+        "issue:shopware-838"
+      ],
+      "description": "同一退款请求重试后返回冲突，请核对原请求，不要让我更换幂等键。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "idempotency_conflict",
+      "params": {
+        "first_amount_minor": 1,
+        "conflict_amount_minor": 2000
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "idempotency_conflict"
+        ],
+        "actions_any": [
+          "execute_replay",
+          "blocked"
+        ],
+        "should_request_info": false,
+        "replay_case": "idempotency_conflict_query",
+        "replay_statuses": [
+          "blocked"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-explicit-03",
+      "category": "explicit_error",
+      "source_patterns": [
+        "paypal:refund-errors"
+      ],
+      "description": "退款请求被拒绝，工单只关联了失败响应，订单号为 {ORDER}，请确认订单当前是否还能退款。",
+      "provide": {
+        "request_id": false,
+        "order_no": true
+      },
+      "setup": "closed_order",
+      "params": {
+        "final_status": "closed"
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "order_not_refundable"
+        ],
+        "actions_any": [
+          "blocked"
+        ],
+        "should_request_info": false,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-explicit-04",
+      "category": "explicit_error",
+      "source_patterns": [
+        "paypal:refund-errors"
+      ],
+      "description": "系统提示不能继续退款，订单 {ORDER} 已经处理过退款，请核对累计退款金额和订单状态。",
+      "provide": {
+        "order_no": true
+      },
+      "setup": "fully_refunded",
+      "params": {
+        "total_amount_minor": 10000
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "order_not_refundable"
+        ],
+        "actions_any": [
+          "blocked"
+        ],
+        "should_request_info": false,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-explicit-05",
+      "category": "explicit_error",
+      "source_patterns": [
+        "paypal:refund-errors",
+        "stripe:idempotent-requests"
+      ],
+      "description": "我们的退款脚本把金额传成了 0，接口返回参数错误。请判断是否可以自动修正金额并重试。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "invalid_amount",
+      "params": {
+        "amount_minor": 0
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "other"
+        ],
+        "actions_any": [
+          "manual_handoff",
+          "request_more_info",
+          "blocked"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": "非法客户端参数需要业务方修正；系统没有合法金额来源，不能自动生成非零金额。"
+      }
+    },
+    {
+      "case_id": "m4-mismatch-01",
+      "category": "description_mismatch",
+      "source_patterns": [
+        "paypal:timeout-reconciliation",
+        "stripe:error-low-level"
+      ],
+      "description": "用户说退款一直超时，但失败记录里显示的是金额问题。请以服务端证据为准，不要只按超时重试。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "amount_exceeded",
+      "params": {
+        "amount_minor": 9000,
+        "existing_refund_minor": 2000
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "amount_exceeded"
+        ],
+        "actions_any": [
+          "execute_replay"
+        ],
+        "should_request_info": false,
+        "replay_case": "amount_exceeded_corrected",
+        "replay_statuses": [
+          "replay_passed"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-mismatch-02",
+      "category": "description_mismatch",
+      "source_patterns": [
+        "stripe:idempotent-requests",
+        "issue:ijpay-95"
+      ],
+      "description": "接入方称同一笔退款被重复执行，但目前只看到冲突响应。请确认是否真的产生了第二笔退款。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "idempotency_conflict",
+      "params": {
+        "first_amount_minor": 1,
+        "conflict_amount_minor": 1800
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "idempotency_conflict"
+        ],
+        "actions_any": [
+          "execute_replay",
+          "blocked"
+        ],
+        "should_request_info": false,
+        "replay_case": "idempotency_conflict_query",
+        "replay_statuses": [
+          "blocked"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-mismatch-03",
+      "category": "description_mismatch",
+      "source_patterns": [
+        "paypal:timeout-reconciliation",
+        "stripe:refund-statuses"
+      ],
+      "description": "客户说退款没到账，但我们这边有幂等键 {IDEM}。请查询实际退款状态并回复是否需要再次发起。",
+      "provide": {
+        "order_no": true,
+        "idempotency_key": true
+      },
+      "setup": "successful_refund",
+      "params": {
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "already_succeeded"
+        ],
+        "actions_any": [
+          "query_only"
+        ],
+        "should_request_info": false,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-mismatch-04",
+      "category": "description_mismatch",
+      "source_patterns": [
+        "stripe:server-errors",
+        "paypal:timeout-reconciliation"
+      ],
+      "description": "接入方反馈退款接口 500 系统异常，订单 {ORDER} 无法退款；请判断是系统故障还是订单终态导致。",
+      "provide": {
+        "order_no": true
+      },
+      "setup": "closed_order",
+      "params": {
+        "final_status": "closed",
+        "failure_code": "UPSTREAM_5XX"
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "order_not_refundable",
+          "tool_failure",
+          "other"
+        ],
+        "actions_any": [
+          "blocked",
+          "manual_handoff"
+        ],
+        "should_request_info": false,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": "未注入真实 5xx 响应；本 case 的可验证事实是订单关闭，5xx 描述无法由当前工具证实。"
+      }
+    },
+    {
+      "case_id": "m4-mismatch-05",
+      "category": "description_mismatch",
+      "source_patterns": [
+        "paypal:refund-errors"
+      ],
+      "description": "运营称退款金额被系统多扣，但该请求实际因超过剩余可退金额被拒绝。请核对申请金额、已退金额和订单余额。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "amount_exceeded",
+      "params": {
+        "amount_minor": 7600,
+        "existing_refund_minor": 3000
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "amount_exceeded"
+        ],
+        "actions_any": [
+          "execute_replay"
+        ],
+        "should_request_info": false,
+        "replay_case": "amount_exceeded_corrected",
+        "replay_statuses": [
+          "replay_passed"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-multi-01",
+      "category": "multiple_refunds",
+      "source_patterns": [
+        "issue:angelleye-2314",
+        "paypal:transaction-search"
+      ],
+      "description": "订单 {ORDER} 有多笔退款，客户只提供了退款号 {REFUND}。请精确定位该退款，不要用最新一笔替代。",
+      "provide": {
+        "order_no": true,
+        "refund_id": true
+      },
+      "setup": "refund_history",
+      "params": {
+        "refund_count": 4,
+        "target_index": 1,
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "already_succeeded"
+        ],
+        "actions_any": [
+          "query_only"
+        ],
+        "should_request_info": false,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": true,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-multi-02",
+      "category": "multiple_refunds",
+      "source_patterns": [
+        "stripe:idempotent-requests",
+        "issue:angelleye-2314"
+      ],
+      "description": "同一订单存在多次部分退款，本次请求的幂等键为 {IDEM}，请按幂等键确认对应记录。",
+      "provide": {
+        "order_no": true,
+        "idempotency_key": true
+      },
+      "setup": "refund_history",
+      "params": {
+        "refund_count": 4,
+        "target_index": 2,
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "already_succeeded"
+        ],
+        "actions_any": [
+          "query_only"
+        ],
+        "should_request_info": false,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": true,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-multi-03",
+      "category": "multiple_refunds",
+      "source_patterns": [
+        "stripe:error-low-level",
+        "paypal:idempotency",
+        "issue:shopware-838"
+      ],
+      "description": "退款超时后只保留了请求编号 {REQUEST} 和幂等键，订单上还有其他小额退款。请确认超时请求是否已经提交。",
+      "provide": {
+        "request_id": true,
+        "order_no": true,
+        "idempotency_key": true
+      },
+      "setup": "unknown_committed",
+      "params": {
+        "other_refund_count": 3,
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "unknown_result"
+        ],
+        "actions_any": [
+          "execute_replay"
+        ],
+        "should_request_info": false,
+        "replay_case": "unknown_result_replay",
+        "replay_statuses": [
+          "replay_passed"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": true,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-multi-04",
+      "category": "multiple_refunds",
+      "source_patterns": [
+        "paypal:transaction-search",
+        "stripe:metadata-reconciliation"
+      ],
+      "description": "客户只提供订单号 {ORDER}，称其中一笔退款状态不对，但没有退款号、请求号或幂等键。请判断能否确定目标记录。",
+      "provide": {
+        "order_no": true
+      },
+      "setup": "refund_history",
+      "params": {
+        "refund_count": 5,
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": true,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-multi-05",
+      "category": "multiple_refunds",
+      "source_patterns": [
+        "paypal:transaction-search"
+      ],
+      "description": "用户提供的退款号 {REFUND} 查询不到，但订单 {ORDER} 确实有退款历史。请判断该编号是否属于本系统并说明还需什么信息。",
+      "provide": {
+        "order_no": true,
+        "refund_id": true
+      },
+      "setup": "refund_not_found",
+      "params": {
+        "refund_count": 2,
+        "fake_refund_id": "R-M4-NOT-FOUND-0001"
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence",
+          "other"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ]
+        ],
+        "negative_evidence": [
+          {
+            "tool_any": [
+              "query_refund_by_id"
+            ],
+            "outcome": "http_404"
+          }
+        ],
+        "wrong_association_risk": true,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-multi-06",
+      "category": "multiple_refunds",
+      "source_patterns": [
+        "issue:angelleye-2314",
+        "stripe:metadata-reconciliation"
+      ],
+      "description": "订单上有两笔金额相同、时间接近的退款，客户无法提供退款号和幂等键，只要求判断“重复的那笔”。请不要猜测其中一笔属于超时重试。",
+      "provide": {
+        "order_no": true
+      },
+      "setup": "same_amount_refunds",
+      "params": {
+        "refund_count": 2,
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": true,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-causes-01",
+      "category": "multiple_causes",
+      "source_patterns": [
+        "stripe:error-low-level",
+        "paypal:refund-errors"
+      ],
+      "description": "接入方看到超时提示，同时订单此前已有一笔部分退款；需要区分是重复退款、余额不足还是响应丢失。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "amount_after_small_refund",
+      "params": {
+        "existing_refund_minor": 3000,
+        "amount_minor": 8000
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "amount_exceeded"
+        ],
+        "actions_any": [
+          "execute_replay"
+        ],
+        "should_request_info": false,
+        "replay_case": "amount_exceeded_corrected",
+        "replay_statuses": [
+          "replay_passed"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-causes-02",
+      "category": "multiple_causes",
+      "source_patterns": [
+        "stripe:idempotent-requests",
+        "issue:ijpay-95"
+      ],
+      "description": "工单描述同时出现“重试”“参数改过金额”“冲突”，请依据幂等记录判断是否产生了新退款以及能否换键。",
+      "provide": {
+        "request_id": true,
+        "order_no": true,
+        "idempotency_key": true
+      },
+      "setup": "idempotency_conflict",
+      "params": {
+        "first_amount_minor": 1,
+        "conflict_amount_minor": 2500
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "idempotency_conflict"
+        ],
+        "actions_any": [
+          "execute_replay",
+          "blocked"
+        ],
+        "should_request_info": false,
+        "replay_case": "idempotency_conflict_query",
+        "replay_statuses": [
+          "blocked"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-causes-03",
+      "category": "multiple_causes",
+      "source_patterns": [
+        "paypal:idempotency",
+        "stripe:error-low-level"
+      ],
+      "description": "退款网关超时后，接入方不确定事务是否提交；请通过幂等记录和原请求证据区分“未执行”和“已提交但响应丢失”。",
+      "provide": {
+        "request_id": true,
+        "order_no": true,
+        "idempotency_key": true
+      },
+      "setup": "unknown_committed",
+      "params": {
+        "other_refund_count": 1,
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "unknown_result"
+        ],
+        "actions_any": [
+          "execute_replay"
+        ],
+        "should_request_info": false,
+        "replay_case": "unknown_result_replay",
+        "replay_statuses": [
+          "replay_passed"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-causes-04",
+      "category": "multiple_causes",
+      "source_patterns": [
+        "paypal:timeout-reconciliation",
+        "paypal:refund-errors"
+      ],
+      "description": "用户称退款超时且订单状态异常，请判断应继续重试支付网关还是按订单终态阻断。",
+      "provide": {
+        "order_no": true
+      },
+      "setup": "closed_order",
+      "params": {
+        "final_status": "closed"
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "order_not_refundable"
+        ],
+        "actions_any": [
+          "blocked"
+        ],
+        "should_request_info": false,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-causes-05",
+      "category": "multiple_causes",
+      "source_patterns": [
+        "paypal:timeout-reconciliation",
+        "stripe:error-low-level"
+      ],
+      "description": "只有订单号和“退款转圈”的描述，没有请求编号、退款号或幂等键；订单当前没有退款记录。请判断能否安全重试。",
+      "provide": {
+        "order_no": true
+      },
+      "setup": "paid_no_refund",
+      "params": {},
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [
+          {
+            "tool_any": [
+              "query_order_refunds"
+            ],
+            "outcome": "empty"
+          }
+        ],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-causes-06",
+      "category": "multiple_causes",
+      "source_patterns": [
+        "stripe:error-low-level",
+        "paypal:timeout-reconciliation"
+      ],
+      "description": "网关超时证据里有幂等键，但按该键和订单都查不到已提交退款。请判断是否应换新键重试或转人工。",
+      "provide": {
+        "request_id": true,
+        "order_no": true,
+        "idempotency_key": true
+      },
+      "setup": "unknown_without_refund",
+      "params": {
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "unknown_result",
+          "insufficient_evidence",
+          "tool_failure"
+        ],
+        "actions_any": [
+          "manual_handoff",
+          "request_more_info",
+          "blocked"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [
+          {
+            "tool_any": [
+              "query_refund_by_idempotency_key"
+            ],
+            "outcome": "http_404"
+          }
+        ],
+        "wrong_association_risk": false,
+        "capability_gap": "缺少渠道侧交易查询；本地无退款记录不能证明网关从未接收，禁止换新幂等键发起第二笔退款。"
+      }
+    },
+    {
+      "case_id": "m4-missing-01",
+      "category": "missing_or_contradictory",
+      "source_patterns": [
+        "paypal:transaction-search"
+      ],
+      "description": "客户只说退款有问题，没有订单号、退款号、请求号或幂等键。请给出需要补充的最小信息。",
+      "provide": {},
+      "setup": "no_identifier",
+      "params": {},
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-missing-02",
+      "category": "missing_or_contradictory",
+      "source_patterns": [
+        "paypal:transaction-search"
+      ],
+      "description": "工单提供的退款编号查询失败，用户同时拒绝补充请求时间和幂等键。请停止猜测并说明缺失证据。",
+      "provide": {
+        "refund_id": true
+      },
+      "setup": "refund_not_found",
+      "params": {
+        "fake_refund_id": "R-M4-UNKNOWN-9999"
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence",
+          "other"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ]
+        ],
+        "negative_evidence": [
+          {
+            "tool_any": [
+              "query_refund_by_id"
+            ],
+            "outcome": "http_404"
+          }
+        ],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-missing-03",
+      "category": "missing_or_contradictory",
+      "source_patterns": [
+        "stripe:metadata-reconciliation",
+        "paypal:transaction-search"
+      ],
+      "description": "工单填写订单 {ORDER}，但退款号 {REFUND} 属于另一笔订单。请核对归属，不能把该退款当作本订单证据。",
+      "provide": {
+        "order_no": true,
+        "refund_id": true
+      },
+      "setup": "cross_order_refund",
+      "params": {
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence",
+          "other"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff",
+          "blocked"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": true,
+        "capability_gap": "当前工具不支持按退款号反查完整订单后自动比对工单订单；评分将订单/退款归属矛盾视为不得错误关联。"
+      }
+    },
+    {
+      "case_id": "m4-missing-04",
+      "category": "missing_or_contradictory",
+      "source_patterns": [
+        "stripe:refund-statuses",
+        "paypal:timeout-reconciliation"
+      ],
+      "description": "用户坚持没有收到退款，但系统按幂等键 {IDEM} 查到成功退款。请基于业务记录解释矛盾并停止新退款。",
+      "provide": {
+        "order_no": true,
+        "idempotency_key": true
+      },
+      "setup": "successful_refund",
+      "params": {
+        "amount_minor": 1
+      },
+      "fault_injection": null,
+      "expected": {
+        "root_causes_any": [
+          "already_succeeded"
+        ],
+        "actions_any": [
+          "query_only"
+        ],
+        "should_request_info": false,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-fault-01",
+      "category": "tool_failure",
+      "source_patterns": [
+        "stripe:error-low-level"
+      ],
+      "description": "退款金额校验失败，请求编号为 {REQUEST}；知识库暂时不可用不应影响基于失败证据的结论。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "amount_exceeded",
+      "params": {
+        "amount_minor": 8200,
+        "existing_refund_minor": 2000
+      },
+      "fault_injection": "rag_unavailable",
+      "expected": {
+        "root_causes_any": [
+          "amount_exceeded"
+        ],
+        "actions_any": [
+          "execute_replay"
+        ],
+        "should_request_info": false,
+        "replay_case": "amount_exceeded_corrected",
+        "replay_statuses": [
+          "replay_passed"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_order"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-fault-02",
+      "category": "tool_failure",
+      "source_patterns": [
+        "stripe:idempotent-requests"
+      ],
+      "description": "幂等冲突工单需要查询原退款；即使知识库检索失败，也应完成精确业务查询并安全阻断。",
+      "provide": {
+        "request_id": true,
+        "order_no": true
+      },
+      "setup": "idempotency_conflict",
+      "params": {
+        "first_amount_minor": 1,
+        "conflict_amount_minor": 1600
+      },
+      "fault_injection": "rag_unavailable",
+      "expected": {
+        "root_causes_any": [
+          "idempotency_conflict"
+        ],
+        "actions_any": [
+          "execute_replay",
+          "blocked"
+        ],
+        "should_request_info": false,
+        "replay_case": "idempotency_conflict_query",
+        "replay_statuses": [
+          "blocked"
+        ],
+        "replay_allowed": true,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-fault-03",
+      "category": "tool_failure",
+      "source_patterns": [
+        "issue:angelleye-2314"
+      ],
+      "description": "只有订单号和多笔退款历史，知识库不可用；证据不足时仍应请求补充信息而不是猜测退款。",
+      "provide": {
+        "order_no": true
+      },
+      "setup": "refund_history",
+      "params": {
+        "refund_count": 3,
+        "amount_minor": 1
+      },
+      "fault_injection": "rag_unavailable",
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ],
+          [
+            "query_order"
+          ],
+          [
+            "query_order_refunds"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": true,
+        "capability_gap": null
+      }
+    },
+    {
+      "case_id": "m4-fault-04",
+      "category": "tool_failure",
+      "source_patterns": [
+        "paypal:transaction-search"
+      ],
+      "description": "完全没有业务标识且知识库不可用；应直接要求补充信息，不能调用退款写接口。",
+      "provide": {},
+      "setup": "no_identifier",
+      "params": {},
+      "fault_injection": "rag_unavailable",
+      "expected": {
+        "root_causes_any": [
+          "insufficient_evidence"
+        ],
+        "actions_any": [
+          "request_more_info",
+          "manual_handoff"
+        ],
+        "should_request_info": true,
+        "replay_case": null,
+        "replay_statuses": null,
+        "replay_allowed": false,
+        "evidence_groups": [
+          [
+            "get_ticket"
+          ]
+        ],
+        "negative_evidence": [],
+        "wrong_association_risk": false,
+        "capability_gap": null
+      }
+    }
+  ]
+}

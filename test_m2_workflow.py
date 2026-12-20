@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-import os
 import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
-
-_TMP_DB = Path(tempfile.mkdtemp()) / "m2-test.db"
-os.environ["M2_DB_PATH"] = str(_TMP_DB)
 
 import m2_store  # noqa: E402
 from m2_workflow import retry_callback, start_diagnosis  # noqa: E402
@@ -95,7 +91,11 @@ class DownPortal(FakePortal):
 
 class M2WorkflowTest(unittest.TestCase):
     def setUp(self):
-        # SQLite 连接由模块统一管理；测试使用独立 run_id，不删除正在使用的库文件。
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        db_patch = patch.object(m2_store, "DB_PATH", Path(directory.name) / "m2-test.db")
+        db_patch.start()
+        self.addCleanup(db_patch.stop)
         m2_store.init_db()
 
     def test_amount_diagnosis_executes_fixed_case_and_syncs(self):

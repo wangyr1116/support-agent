@@ -2,15 +2,10 @@
 
 from __future__ import annotations
 
-import os
 import tempfile
 import unittest
 from pathlib import Path
-
-_TMP_DB = Path(tempfile.gettempdir()) / "m3-support-test.db"
-if _TMP_DB.exists():
-    _TMP_DB.unlink()
-os.environ["M2_DB_PATH"] = str(_TMP_DB)
+from unittest.mock import patch
 
 import m2_store  # noqa: E402
 import m3_service  # noqa: E402
@@ -51,6 +46,40 @@ class M3IdentifierTest(unittest.TestCase):
 
 
 class M3FixedWorkflowTest(unittest.TestCase):
+    def test_cross_order_refund_requires_clarification(self):
+        diagnosis = baseline._classify(
+            ticket={"order_no": "ORDER-A"}, failure=None,
+            order={"order_no": "ORDER-A"}, refunds=[],
+            refund={"refund_id": "R2", "order_no": "ORDER-B", "status": "succeeded"},
+            idempotent_refund=None, citations=[],
+        )
+        self.assertEqual(diagnosis["root_cause"], "insufficient_evidence")
+        self.assertEqual(diagnosis["recommended_action"], "request_more_info")
+        self.assertFalse(diagnosis["replay_recommended"])
+
+    def test_unknown_result_requires_matching_original_refund_and_supported_code(self):
+        context = {"order_no": "ORDER-A", "idempotency_key": "key-123",
+                   "requested_amount_minor": 100, "currency": "CNY"}
+        original = {"order_no": "ORDER-A", "idempotency_key": "key-123",
+                    "amount_minor": 100, "currency": "CNY", "status": "succeeded", "refund_id": "R1"}
+        for code, record, expected in (
+            ("GATEWAY_TIMEOUT", None, False),
+            ("GATEWAY_TIMEOUT", original, False),
+            ("REFUND_RESULT_UNKNOWN", None, False),
+            ("REFUND_RESULT_UNKNOWN", {**original, "amount_minor": 200}, False),
+            ("REFUND_RESULT_UNKNOWN", original, True),
+        ):
+            with self.subTest(code=code, record=record):
+                diagnosis = baseline._classify(
+                    ticket={"order_no": "ORDER-A", "request_id": "req1"},
+                    failure={"request_id": "req1", "error_code": code, "business_context": context},
+                    order={"order_no": "ORDER-A"}, refunds=[], refund=None,
+                    idempotent_refund=record, citations=[],
+                )
+                self.assertEqual(diagnosis["replay_recommended"], expected)
+                self.assertEqual(diagnosis["recommended_action"], "execute_replay" if expected else "manual_handoff")
+                self.assertEqual(diagnosis["needs_user_info"], not expected)
+
     def test_amount_failure_uses_same_read_tools_and_recommends_whitelisted_case(self):
         def fake_call(name, arguments):
             if name == "get_ticket":
@@ -154,6 +183,14 @@ class M3AgentLoopTest(unittest.IsolatedAsyncioTestCase):
 
 
 class M3ExecutionBoundaryTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        db_patch = patch.object(m2_store, "DB_PATH", Path(directory.name) / "m3-test.db")
+        db_patch.start()
+        self.addCleanup(db_patch.stop)
+        m2_store.init_db()
+
     def test_incomplete_evidence_blocks_bound_replay_and_duplicate_run(self):
         portal = FakePortal()
         ticket_id = "T-bound-incomplete"

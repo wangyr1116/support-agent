@@ -32,8 +32,10 @@ from request_evidence import (
 from diagnostics import log_event
 from m2_api import router as m2_router
 from m3_api import router as m3_router
+from trace_context import instrument_fastapi
 
 app = FastAPI(title="Support Agent")
+instrument_fastapi(app)
 app.include_router(m2_router)
 app.include_router(m3_router)
 

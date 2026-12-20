@@ -23,7 +23,7 @@ class FuzzyTicketRequest(BaseModel):
 
 
 class DiagnosisRequest(BaseModel):
-    mode: str = Field(default="workflow", pattern="^(workflow|agent)$")
+    mode: str = Field(default="workflow", pattern="^(workflow|agent|hybrid)$")
     task_id: str | None = Field(default=None, max_length=80)
     run_id: str | None = Field(default=None, max_length=80)
     execute_replay: bool = True

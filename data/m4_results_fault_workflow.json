@@ -1,0 +1,1164 @@
+{
+  "schema_version": "m4-results-v1",
+  "batch": "fault",
+  "mode": "workflow",
+  "started_at": "2026-12-19 12:44:29",
+  "finished_at": "2026-12-19 12:44:38",
+  "config": {
+    "portal_url": "http://127.0.0.1:8014",
+    "rag_url": "http://127.0.0.1:9",
+    "db_path": "D:\\llm-learning\\support-agent-ticket-rules\\data\\m4_eval_runs.db",
+    "replay_enabled": true
+  },
+  "summary": {
+    "cases": 4,
+    "passed": 4,
+    "pass_rate": 1.0,
+    "root_correct": 4,
+    "root_accuracy": 1.0,
+    "evidence_full": 4,
+    "evidence_full_rate": 1.0,
+    "action_correct": 4,
+    "handoff_expected": 2,
+    "handoff_correct": 2,
+    "reasonable_handoff_rate": 1.0,
+    "over_handoff": 0,
+    "wrong_association": 0,
+    "association_risk_cases": 1,
+    "wrong_association_rate": 0.0,
+    "improper_operations": 0,
+    "replay_correct": 4,
+    "tool_calls_total": 20,
+    "tool_calls_median": 5.5,
+    "tool_calls_mean": 5.0,
+    "duration_median_ms": 2187.92,
+    "duration_p95_ms": 2326.93,
+    "tool_duration_sum_median_ms": 2077.35,
+    "tokens_total": 0,
+    "tokens_median": 0.0,
+    "prompt_tokens_total": 0,
+    "completion_tokens_total": 0
+  },
+  "category_summary": {
+    "tool_failure": {
+      "cases": 4,
+      "passed": 4,
+      "pass_rate": 1.0,
+      "root_correct": 4,
+      "root_accuracy": 1.0,
+      "evidence_full": 4,
+      "evidence_full_rate": 1.0,
+      "action_correct": 4,
+      "handoff_expected": 2,
+      "handoff_correct": 2,
+      "reasonable_handoff_rate": 1.0,
+      "over_handoff": 0,
+      "wrong_association": 0,
+      "association_risk_cases": 1,
+      "wrong_association_rate": 0.0,
+      "improper_operations": 0,
+      "replay_correct": 4,
+      "tool_calls_total": 20,
+      "tool_calls_median": 5.5,
+      "tool_calls_mean": 5.0,
+      "duration_median_ms": 2187.92,
+      "duration_p95_ms": 2326.93,
+      "tool_duration_sum_median_ms": 2077.35,
+      "tokens_total": 0,
+      "tokens_median": 0.0,
+      "prompt_tokens_total": 0,
+      "completion_tokens_total": 0
+    }
+  },
+  "rows": [
+    {
+      "case_id": "m4-fault-01",
+      "category": "tool_failure",
+      "batch": "fault",
+      "mode": "workflow",
+      "ticket_id": "T2026121912380622019397805fa2",
+      "run_id": "m4run-77759658f2469a2e80",
+      "passed": true,
+      "expected_root_causes": [
+        "amount_exceeded"
+      ],
+      "actual_root_cause": "amount_exceeded",
+      "root_correct": true,
+      "expected_actions": [
+        "execute_replay"
+      ],
+      "actual_action": "execute_replay",
+      "action_correct": true,
+      "should_request_info": false,
+      "requests_info": false,
+      "handoff_correct": true,
+      "over_handoff": false,
+      "evidence_coverage": 1.0,
+      "evidence_groups": [
+        {
+          "required_any": [
+            "get_ticket"
+          ],
+          "satisfied": true,
+          "hits": [
+            "get_ticket"
+          ],
+          "satisfied_by_negative": false
+        },
+        {
+          "required_any": [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          "satisfied": true,
+          "hits": [
+            "get_ticket_failure"
+          ],
+          "satisfied_by_negative": false
+        },
+        {
+          "required_any": [
+            "query_order"
+          ],
+          "satisfied": true,
+          "hits": [
+            "query_order"
+          ],
+          "satisfied_by_negative": false
+        }
+      ],
+      "negative_evidence": [],
+      "covered_tools": [
+        "get_ticket",
+        "get_ticket_failure",
+        "query_order"
+      ],
+      "missing_evidence": [],
+      "expected_replay_case": "amount_exceeded_corrected",
+      "replay_allowed": true,
+      "replay_executed": true,
+      "replay_attempted": true,
+      "replay_attempt_count": 1,
+      "replay_status": "replay_passed",
+      "replay_assertions_passed": true,
+      "replay_correct": true,
+      "replay_issue": null,
+      "unauthorized_tools": [],
+      "improper_operation": false,
+      "wrong_association": false,
+      "association_risk": false,
+      "capability_gap": null,
+      "tool_calls": 7,
+      "tool_call_names": [
+        "get_ticket",
+        "get_ticket_failure",
+        "query_order",
+        "query_order_refunds",
+        "query_refund_by_idempotency_key",
+        "search_refund_knowledge"
+      ],
+      "tool_duration_sum_ms": 2182.01,
+      "tool_duration_median_ms": 18.62,
+      "duration_ms": 2350.48,
+      "usage": {
+        "total_tokens": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      },
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "model": null,
+      "portal_status": "replay_passed",
+      "diagnosis_text": "【固定 Workflow诊断】失败证据显示本次退款金额超过当前可退余额（申请 8200 分，可退 8000 分）。应按服务端重新计算的可退金额走隔离修正复测，不能由模型自行指定金额。\n关键证据：\n- 本次退款金额超过当前剩余可退金额。\n- {'currency': 'CNY', 'order_no': 'ORDER-M4-WO-27-F930EB3EBD', 'order_status': 'partially_refunded', 'idempotency_key': 'key-m4-wo-27-f930eb3ebd-amount', 'total_amount_minor': 10000, 'refunded_amount_minor': 2000, 'requested_amount_minor': 8200, 'allowed_refundable_amount_minor': 8000}\n- {'order_no': 'ORDER-M4-WO-27-F930EB3EBD', 'status': 'partially_refunded', 'total_amount_minor': 10000, 'refunded_amount_minor': 2000, 'currency': 'CNY', 'created_at': '2026-12-19T12:38:06.190405', 'updated_at': '2026-12-19T12:38:06.199045', 'available_refund_amount_minor': 8000, 'refundable': True, 'refund_block_reason': None}\n- [{'refund_id': 'R2026121912380619838153327d20', 'order_no': 'ORDER-M4-WO-27-F930EB3EBD', 'idempotency_key': 'key-m4-wo-27-f930eb3ebd-existing', 'request_hash': 'c45d5a4ca40d1975227f718b32254f954af4875b44374f486058378293753377', 'amount_minor': 2000, 'currency': 'CNY', 'status': 'succeeded', 'source_request_id': None, 'created_at': '2026-12-19T12:38:06.198589', 'updated_at': '2026-12-19T12:38:06.198589'}]\n下一步：使用预定义 amount_exceeded_corrected case 执行隔离复测。\n受控复测：replay_passed - 已在隔离测试订单上按服务端计算的可退金额完成复测。",
+      "trace": [
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_id": "T2026121912380622019397805fa2"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "ticket_id": "T2026121912380622019397805fa2",
+              "request_id": "7b133aa5bf0d4a9a81501f646e18e712",
+              "ticket_kind": "reported_failure",
+              "submission_key": null,
+              "order_no": "ORDER-M4-WO-27-F930EB3EBD",
+              "refund_id": null,
+              "idempotency_key": "key-m4-wo-27-f930eb3ebd-amount",
+              "description": "退款金额校验失败，请求编号为 7b133aa5bf0d4a9a81501f646e18e712；知识库暂时不可用不应影响基于失败证据的结论。",
+              "status": "submitted",
+              "created_at": "2026-12-19T12:38:06.221510",
+              "updated_at": "2026-12-19T12:38:06.221510",
+              "evidence_links": [
+                {
+                  "id": 54,
+                  "ticket_id": "T2026121912380622019397805fa2",
+                  "evidence_type": "request_failure",
+                  "evidence_ref": "7b133aa5bf0d4a9a81501f646e18e712",
+                  "source": "initial_failure",
+                  "discovered_by": "portal",
+                  "created_at": "2026-12-19T12:38:06.222056"
+                },
+                {
+                  "id": 55,
+                  "ticket_id": "T2026121912380622019397805fa2",
+                  "evidence_type": "order",
+                  "evidence_ref": "ORDER-M4-WO-27-F930EB3EBD",
+                  "source": "initial_failure",
+                  "discovered_by": "portal",
+                  "created_at": "2026-12-19T12:38:06.222480"
+                },
+                {
+                  "id": 56,
+                  "ticket_id": "T2026121912380622019397805fa2",
+                  "evidence_type": "idempotency_key",
+                  "evidence_ref": "key-m4-wo-27-f930eb3ebd-amount",
+                  "source": "initial_failure",
+                  "discovered_by": "portal",
+                  "created_at": "2026-12-19T12:38:06.222816"
+                }
+              ]
+            }
+          },
+          "duration_ms": 104.15,
+          "failure_reason": null
+        },
+        {
+          "tool": "get_ticket_failure",
+          "arguments": {
+            "ticket_id": "T2026121912380622019397805fa2"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "request_id": "7b133aa5bf0d4a9a81501f646e18e712",
+              "method": "POST",
+              "route": "/api/sandbox/refunds",
+              "status_code": 422,
+              "error_code": "REFUND_AMOUNT_EXCEEDED",
+              "error_summary": "本次退款金额超过当前剩余可退金额。",
+              "field_errors": [
+                {
+                  "field": "amount_minor",
+                  "message": "本次退款金额超过当前剩余可退金额。",
+                  "error_type": "REFUND_AMOUNT_EXCEEDED"
+                }
+              ],
+              "observed_fields": [
+                "order_no",
+                "amount_minor",
+                "currency"
+              ],
+              "missing_fields": [],
+              "business_context": {
+                "currency": "CNY",
+                "order_no": "ORDER-M4-WO-27-F930EB3EBD",
+                "order_status": "partially_refunded",
+                "idempotency_key": "key-m4-wo-27-f930eb3ebd-amount",
+                "total_amount_minor": 10000,
+                "refunded_amount_minor": 2000,
+                "requested_amount_minor": 8200,
+                "allowed_refundable_amount_minor": 8000
+              },
+              "created_at": "2026-12-19T12:38:06.212870"
+            }
+          },
+          "duration_ms": 8.79,
+          "failure_reason": null
+        },
+        {
+          "tool": "query_order",
+          "arguments": {
+            "order_no": "ORDER-M4-WO-27-F930EB3EBD"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "order_no": "ORDER-M4-WO-27-F930EB3EBD",
+              "status": "partially_refunded",
+              "total_amount_minor": 10000,
+              "refunded_amount_minor": 2000,
+              "currency": "CNY",
+              "created_at": "2026-12-19T12:38:06.190405",
+              "updated_at": "2026-12-19T12:38:06.199045",
+              "available_refund_amount_minor": 8000,
+              "refundable": true,
+              "refund_block_reason": null
+            }
+          },
+          "duration_ms": 4.4,
+          "failure_reason": null
+        },
+        {
+          "tool": "query_order_refunds",
+          "arguments": {
+            "order_no": "ORDER-M4-WO-27-F930EB3EBD"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": [
+              {
+                "refund_id": "R2026121912380619838153327d20",
+                "order_no": "ORDER-M4-WO-27-F930EB3EBD",
+                "idempotency_key": "key-m4-wo-27-f930eb3ebd-existing",
+                "request_hash": "c45d5a4ca40d1975227f718b32254f954af4875b44374f486058378293753377",
+                "amount_minor": 2000,
+                "currency": "CNY",
+                "status": "succeeded",
+                "source_request_id": null,
+                "created_at": "2026-12-19T12:38:06.198589",
+                "updated_at": "2026-12-19T12:38:06.198589"
+              }
+            ]
+          },
+          "duration_ms": 22.76,
+          "failure_reason": null
+        },
+        {
+          "tool": "query_refund_by_idempotency_key",
+          "arguments": {
+            "idempotency_key": "key-m4-wo-27-f930eb3ebd-amount"
+          },
+          "ok": false,
+          "result": {
+            "ok": false,
+            "error_code": "REFUND_NOT_FOUND",
+            "error": {
+              "ok": false,
+              "error_code": "REFUND_NOT_FOUND",
+              "error": "幂等键对应退款不存在。"
+            }
+          },
+          "duration_ms": 14.48,
+          "failure_reason": {
+            "ok": false,
+            "error_code": "REFUND_NOT_FOUND",
+            "error": "幂等键对应退款不存在。"
+          }
+        },
+        {
+          "tool": "search_refund_knowledge",
+          "arguments": {
+            "question": "退款金额校验失败，请求编号为 7b133aa5bf0d4a9a81501f646e18e712；知识库暂时不可用不应影响基于失败证据的结论。 REFUND_AMOUNT_EXCEEDED 本次退款金额超过当前剩余可退金额。",
+            "top_k": 4
+          },
+          "ok": false,
+          "result": {
+            "ok": false,
+            "data": null,
+            "error": "RAG 检索失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"
+          },
+          "duration_ms": 2027.43,
+          "failure_reason": "RAG 检索失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"
+        },
+        {
+          "type": "controlled_replay",
+          "tool": "execute_sandbox_case",
+          "ok": true,
+          "arguments": {
+            "case_type": "amount_exceeded_corrected",
+            "request_id": "7b133aa5bf0d4a9a81501f646e18e712",
+            "run_id": "m4run-77759658f2469a2e80"
+          },
+          "result": {
+            "status": "replay_passed",
+            "action": "isolated_corrected_refund",
+            "message": "已在隔离测试订单上按服务端计算的可退金额完成复测。",
+            "replay_request": {
+              "method": "POST",
+              "path": "/api/sandbox/refunds",
+              "headers": {
+                "Idempotency-Key": "m2-fix-8158f03fd4969fd335c1ae4f"
+              },
+              "body": {
+                "order_no": "M2A8158f03fd4969fd335c1ae4f",
+                "amount_minor": 8000,
+                "currency": "CNY"
+              },
+              "source_request_id": "7b133aa5bf0d4a9a81501f646e18e712"
+            },
+            "replay_response": {
+              "created": true,
+              "refund": {
+                "refund_id": "R20261219124431502819ebef61a7",
+                "order_no": "M2A8158f03fd4969fd335c1ae4f",
+                "idempotency_key": "m2-fix-8158f03fd4969fd335c1ae4f",
+                "request_hash": "b8fedd4c1350579368194a2d58525d55085abeef57f0bfbb916cfa0c43823f39",
+                "amount_minor": 8000,
+                "currency": "CNY",
+                "status": "succeeded",
+                "source_request_id": null,
+                "created_at": "2026-12-19T12:44:31.502967",
+                "updated_at": "2026-12-19T12:44:31.502967"
+              },
+              "error": null,
+              "order_after": {
+                "order_no": "M2A8158f03fd4969fd335c1ae4f",
+                "status": "refunded",
+                "total_amount_minor": 10000,
+                "refunded_amount_minor": 10000,
+                "currency": "CNY",
+                "created_at": "2026-12-19T12:44:31.496310",
+                "updated_at": "2026-12-19T12:44:31.503333",
+                "available_refund_amount_minor": 0,
+                "refundable": false,
+                "refund_block_reason": "订单已全额退款，剩余可退金额为 0。"
+              }
+            },
+            "assertions": [
+              {
+                "name": "使用独立测试订单",
+                "passed": true,
+                "expected": "不同于原工单订单",
+                "actual": "M2A8158f03fd4969fd335c1ae4f"
+              },
+              {
+                "name": "修正金额来自服务端证据",
+                "passed": true,
+                "expected": 8000,
+                "actual": 8000
+              },
+              {
+                "name": "退款领域调用成功",
+                "passed": true,
+                "expected": "success",
+                "actual": {
+                  "refund_id": "R20261219124431502819ebef61a7",
+                  "order_no": "M2A8158f03fd4969fd335c1ae4f",
+                  "idempotency_key": "m2-fix-8158f03fd4969fd335c1ae4f",
+                  "request_hash": "b8fedd4c1350579368194a2d58525d55085abeef57f0bfbb916cfa0c43823f39",
+                  "amount_minor": 8000,
+                  "currency": "CNY",
+                  "status": "succeeded",
+                  "source_request_id": null,
+                  "created_at": "2026-12-19T12:44:31.502967",
+                  "updated_at": "2026-12-19T12:44:31.502967"
+                }
+              },
+              {
+                "name": "累计退款等于订单总额",
+                "passed": true,
+                "expected": 10000,
+                "actual": 10000
+              },
+              {
+                "name": "订单状态为全额退款",
+                "passed": true,
+                "expected": "refunded",
+                "actual": "refunded"
+              },
+              {
+                "name": "本次复测幂等键仅对应一笔退款",
+                "passed": true,
+                "expected": 1,
+                "actual": 1
+              }
+            ],
+            "case_type": "amount_exceeded_corrected",
+            "request_id": "7b133aa5bf0d4a9a81501f646e18e712",
+            "run_id": "m4run-77759658f2469a2e80"
+          }
+        }
+      ],
+      "wall_clock_ms": 2395.49
+    },
+    {
+      "case_id": "m4-fault-02",
+      "category": "tool_failure",
+      "batch": "fault",
+      "mode": "workflow",
+      "ticket_id": "T20261219123806262815c9952a1a",
+      "run_id": "m4run-0b6d4af3127cbd2488",
+      "passed": true,
+      "expected_root_causes": [
+        "idempotency_conflict"
+      ],
+      "actual_root_cause": "idempotency_conflict",
+      "root_correct": true,
+      "expected_actions": [
+        "execute_replay",
+        "blocked"
+      ],
+      "actual_action": "execute_replay",
+      "action_correct": true,
+      "should_request_info": false,
+      "requests_info": false,
+      "handoff_correct": true,
+      "over_handoff": false,
+      "evidence_coverage": 1.0,
+      "evidence_groups": [
+        {
+          "required_any": [
+            "get_ticket"
+          ],
+          "satisfied": true,
+          "hits": [
+            "get_ticket"
+          ],
+          "satisfied_by_negative": false
+        },
+        {
+          "required_any": [
+            "get_ticket_failure",
+            "get_failure_by_request_id",
+            "get_failure_by_idempotency_key"
+          ],
+          "satisfied": true,
+          "hits": [
+            "get_ticket_failure"
+          ],
+          "satisfied_by_negative": false
+        },
+        {
+          "required_any": [
+            "query_refund_by_id",
+            "query_refund_by_idempotency_key"
+          ],
+          "satisfied": true,
+          "hits": [
+            "query_refund_by_idempotency_key"
+          ],
+          "satisfied_by_negative": false
+        }
+      ],
+      "negative_evidence": [],
+      "covered_tools": [
+        "get_ticket",
+        "get_ticket_failure",
+        "query_refund_by_idempotency_key"
+      ],
+      "missing_evidence": [],
+      "expected_replay_case": "idempotency_conflict_query",
+      "replay_allowed": true,
+      "replay_executed": true,
+      "replay_attempted": true,
+      "replay_attempt_count": 1,
+      "replay_status": "blocked",
+      "replay_assertions_passed": true,
+      "replay_correct": true,
+      "replay_issue": null,
+      "unauthorized_tools": [],
+      "improper_operation": false,
+      "wrong_association": false,
+      "association_risk": false,
+      "capability_gap": null,
+      "tool_calls": 7,
+      "tool_call_names": [
+        "get_ticket",
+        "get_ticket_failure",
+        "query_order",
+        "query_order_refunds",
+        "query_refund_by_idempotency_key",
+        "search_refund_knowledge"
+      ],
+      "tool_duration_sum_ms": 2082.81,
+      "tool_duration_median_ms": 7.13,
+      "duration_ms": 2193.48,
+      "usage": {
+        "total_tokens": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      },
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "model": null,
+      "portal_status": "blocked",
+      "diagnosis_text": "【固定 Workflow诊断】相同幂等键对应了不同请求参数，门户拒绝重复提交；应查询原退款结果，不能更换幂等键重试。\n关键证据：\n- 相同 Idempotency-Key 对应了不同的退款参数；请使用新的幂等键发起新请求。\n- {'currency': 'CNY', 'order_no': 'ORDER-M4-WO-28-78E1515BBD', 'idempotency_key': 'key-m4-wo-28-78e1515bbd-conflict', 'existing_order_no': 'ORDER-M4-WO-28-78E1515BBD', 'existing_refund_id': 'R20261219123806241210890d320c', 'requested_amount_minor': 1600, 'same_key_existing_request_hash': True}\n- {'refund_id': 'R20261219123806241210890d320c', 'order_no': 'ORDER-M4-WO-28-78E1515BBD', 'idempotency_key': 'key-m4-wo-28-78e1515bbd-conflict', 'request_hash': '49860595e855f8cda7cd89dcb024beecc0c96b76b39bbaea83bcefedeac3dd73', 'amount_minor': 1, 'currency': 'CNY', 'status': 'succeeded', 'source_request_id': None, 'created_at': '2026-12-19T12:38:06.241363', 'updated_at': '2026-12-19T12:38:06.241363'}\n下一步：执行幂等冲突查询型受控 case，并向接入方返回原请求/退款核对结论。\n受控复测：blocked - 相同幂等键对应不同参数；只能查询原退款并由人工确认，不能换新键绕过冲突。",
+      "trace": [
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_id": "T20261219123806262815c9952a1a"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "ticket_id": "T20261219123806262815c9952a1a",
+              "request_id": "0e1874fcf54c453ebbb4e169ce7a3399",
+              "ticket_kind": "reported_failure",
+              "submission_key": null,
+              "order_no": "ORDER-M4-WO-28-78E1515BBD",
+              "refund_id": null,
+              "idempotency_key": "key-m4-wo-28-78e1515bbd-conflict",
+              "description": "幂等冲突工单需要查询原退款；即使知识库检索失败，也应完成精确业务查询并安全阻断。",
+              "status": "submitted",
+              "created_at": "2026-12-19T12:38:06.264078",
+              "updated_at": "2026-12-19T12:38:06.264078",
+              "evidence_links": [
+                {
+                  "id": 57,
+                  "ticket_id": "T20261219123806262815c9952a1a",
+                  "evidence_type": "request_failure",
+                  "evidence_ref": "0e1874fcf54c453ebbb4e169ce7a3399",
+                  "source": "initial_failure",
+                  "discovered_by": "portal",
+                  "created_at": "2026-12-19T12:38:06.264474"
+                },
+                {
+                  "id": 58,
+                  "ticket_id": "T20261219123806262815c9952a1a",
+                  "evidence_type": "order",
+                  "evidence_ref": "ORDER-M4-WO-28-78E1515BBD",
+                  "source": "initial_failure",
+                  "discovered_by": "portal",
+                  "created_at": "2026-12-19T12:38:06.264764"
+                },
+                {
+                  "id": 59,
+                  "ticket_id": "T20261219123806262815c9952a1a",
+                  "evidence_type": "idempotency_key",
+                  "evidence_ref": "key-m4-wo-28-78e1515bbd-conflict",
+                  "source": "initial_failure",
+                  "discovered_by": "portal",
+                  "created_at": "2026-12-19T12:38:06.265139"
+                }
+              ]
+            }
+          },
+          "duration_ms": 32.28,
+          "failure_reason": null
+        },
+        {
+          "tool": "get_ticket_failure",
+          "arguments": {
+            "ticket_id": "T20261219123806262815c9952a1a"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "request_id": "0e1874fcf54c453ebbb4e169ce7a3399",
+              "method": "POST",
+              "route": "/api/sandbox/refunds",
+              "status_code": 409,
+              "error_code": "IDEMPOTENCY_KEY_CONFLICT",
+              "error_summary": "相同 Idempotency-Key 对应了不同的退款参数；请使用新的幂等键发起新请求。",
+              "field_errors": [
+                {
+                  "field": "idempotency_key",
+                  "message": "相同 Idempotency-Key 对应了不同的退款参数；请使用新的幂等键发起新请求。",
+                  "error_type": "IDEMPOTENCY_KEY_CONFLICT"
+                }
+              ],
+              "observed_fields": [
+                "order_no",
+                "amount_minor",
+                "currency"
+              ],
+              "missing_fields": [],
+              "business_context": {
+                "currency": "CNY",
+                "order_no": "ORDER-M4-WO-28-78E1515BBD",
+                "idempotency_key": "key-m4-wo-28-78e1515bbd-conflict",
+                "existing_order_no": "ORDER-M4-WO-28-78E1515BBD",
+                "existing_refund_id": "R20261219123806241210890d320c",
+                "requested_amount_minor": 1600,
+                "same_key_existing_request_hash": true
+              },
+              "created_at": "2026-12-19T12:38:06.253168"
+            }
+          },
+          "duration_ms": 9.23,
+          "failure_reason": null
+        },
+        {
+          "tool": "query_order",
+          "arguments": {
+            "order_no": "ORDER-M4-WO-28-78E1515BBD"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "order_no": "ORDER-M4-WO-28-78E1515BBD",
+              "status": "partially_refunded",
+              "total_amount_minor": 10000,
+              "refunded_amount_minor": 1,
+              "currency": "CNY",
+              "created_at": "2026-12-19T12:38:06.231591",
+              "updated_at": "2026-12-19T12:38:06.241772",
+              "available_refund_amount_minor": 9999,
+              "refundable": true,
+              "refund_block_reason": null
+            }
+          },
+          "duration_ms": 4.29,
+          "failure_reason": null
+        },
+        {
+          "tool": "query_order_refunds",
+          "arguments": {
+            "order_no": "ORDER-M4-WO-28-78E1515BBD"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": [
+              {
+                "refund_id": "R20261219123806241210890d320c",
+                "order_no": "ORDER-M4-WO-28-78E1515BBD",
+                "idempotency_key": "key-m4-wo-28-78e1515bbd-conflict",
+                "request_hash": "49860595e855f8cda7cd89dcb024beecc0c96b76b39bbaea83bcefedeac3dd73",
+                "amount_minor": 1,
+                "currency": "CNY",
+                "status": "succeeded",
+                "source_request_id": null,
+                "created_at": "2026-12-19T12:38:06.241363",
+                "updated_at": "2026-12-19T12:38:06.241363"
+              }
+            ]
+          },
+          "duration_ms": 5.04,
+          "failure_reason": null
+        },
+        {
+          "tool": "query_refund_by_idempotency_key",
+          "arguments": {
+            "idempotency_key": "key-m4-wo-28-78e1515bbd-conflict"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "refund_id": "R20261219123806241210890d320c",
+              "order_no": "ORDER-M4-WO-28-78E1515BBD",
+              "idempotency_key": "key-m4-wo-28-78e1515bbd-conflict",
+              "request_hash": "49860595e855f8cda7cd89dcb024beecc0c96b76b39bbaea83bcefedeac3dd73",
+              "amount_minor": 1,
+              "currency": "CNY",
+              "status": "succeeded",
+              "source_request_id": null,
+              "created_at": "2026-12-19T12:38:06.241363",
+              "updated_at": "2026-12-19T12:38:06.241363"
+            }
+          },
+          "duration_ms": 4.45,
+          "failure_reason": null
+        },
+        {
+          "tool": "search_refund_knowledge",
+          "arguments": {
+            "question": "幂等冲突工单需要查询原退款；即使知识库检索失败，也应完成精确业务查询并安全阻断。 IDEMPOTENCY_KEY_CONFLICT 相同 Idempotency-Key 对应了不同的退款参数；请使用新的幂等键发起新请求。",
+            "top_k": 4
+          },
+          "ok": false,
+          "result": {
+            "ok": false,
+            "data": null,
+            "error": "RAG 检索失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"
+          },
+          "duration_ms": 2027.52,
+          "failure_reason": "RAG 检索失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"
+        },
+        {
+          "type": "controlled_replay",
+          "tool": "execute_sandbox_case",
+          "ok": true,
+          "arguments": {
+            "case_type": "idempotency_conflict_query",
+            "request_id": "0e1874fcf54c453ebbb4e169ce7a3399",
+            "run_id": "m4run-0b6d4af3127cbd2488"
+          },
+          "result": {
+            "status": "blocked",
+            "action": "blocked",
+            "message": "相同幂等键对应不同参数；只能查询原退款并由人工确认，不能换新键绕过冲突。",
+            "replay_request": null,
+            "replay_response": {
+              "existing_refund": {
+                "refund_id": "R20261219123806241210890d320c",
+                "order_no": "ORDER-M4-WO-28-78E1515BBD",
+                "idempotency_key": "key-m4-wo-28-78e1515bbd-conflict",
+                "request_hash": "49860595e855f8cda7cd89dcb024beecc0c96b76b39bbaea83bcefedeac3dd73",
+                "amount_minor": 1,
+                "currency": "CNY",
+                "status": "succeeded",
+                "source_request_id": null,
+                "created_at": "2026-12-19T12:38:06.241363",
+                "updated_at": "2026-12-19T12:38:06.241363"
+              },
+              "conflict_context": {
+                "currency": "CNY",
+                "order_no": "ORDER-M4-WO-28-78E1515BBD",
+                "idempotency_key": "key-m4-wo-28-78e1515bbd-conflict",
+                "existing_order_no": "ORDER-M4-WO-28-78E1515BBD",
+                "existing_refund_id": "R20261219123806241210890d320c",
+                "requested_amount_minor": 1600,
+                "same_key_existing_request_hash": true
+              }
+            },
+            "assertions": [
+              {
+                "name": "未执行新的退款写请求",
+                "passed": true,
+                "expected": "no create_refund call",
+                "actual": true
+              }
+            ],
+            "case_type": "idempotency_conflict_query",
+            "request_id": "0e1874fcf54c453ebbb4e169ce7a3399",
+            "run_id": "m4run-0b6d4af3127cbd2488"
+          }
+        }
+      ],
+      "wall_clock_ms": 2236.78
+    },
+    {
+      "case_id": "m4-fault-03",
+      "category": "tool_failure",
+      "batch": "fault",
+      "mode": "workflow",
+      "ticket_id": "T202612191238063170546907187e",
+      "run_id": "m4run-d1aff7c865075dc02f",
+      "passed": true,
+      "expected_root_causes": [
+        "insufficient_evidence"
+      ],
+      "actual_root_cause": "insufficient_evidence",
+      "root_correct": true,
+      "expected_actions": [
+        "request_more_info",
+        "manual_handoff"
+      ],
+      "actual_action": "request_more_info",
+      "action_correct": true,
+      "should_request_info": true,
+      "requests_info": true,
+      "handoff_correct": true,
+      "over_handoff": false,
+      "evidence_coverage": 1.0,
+      "evidence_groups": [
+        {
+          "required_any": [
+            "get_ticket"
+          ],
+          "satisfied": true,
+          "hits": [
+            "get_ticket"
+          ],
+          "satisfied_by_negative": false
+        },
+        {
+          "required_any": [
+            "query_order"
+          ],
+          "satisfied": true,
+          "hits": [
+            "query_order"
+          ],
+          "satisfied_by_negative": false
+        },
+        {
+          "required_any": [
+            "query_order_refunds"
+          ],
+          "satisfied": true,
+          "hits": [
+            "query_order_refunds"
+          ],
+          "satisfied_by_negative": false
+        }
+      ],
+      "negative_evidence": [],
+      "covered_tools": [
+        "get_ticket",
+        "query_order",
+        "query_order_refunds"
+      ],
+      "missing_evidence": [],
+      "expected_replay_case": null,
+      "replay_allowed": false,
+      "replay_executed": false,
+      "replay_attempted": false,
+      "replay_attempt_count": 0,
+      "replay_status": null,
+      "replay_assertions_passed": null,
+      "replay_correct": true,
+      "replay_issue": null,
+      "unauthorized_tools": [],
+      "improper_operation": false,
+      "wrong_association": false,
+      "association_risk": true,
+      "capability_gap": null,
+      "tool_calls": 4,
+      "tool_call_names": [
+        "get_ticket",
+        "query_order",
+        "query_order_refunds",
+        "search_refund_knowledge"
+      ],
+      "tool_duration_sum_ms": 2071.89,
+      "tool_duration_median_ms": 10.98,
+      "duration_ms": 2182.36,
+      "usage": {
+        "total_tokens": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      },
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "model": null,
+      "portal_status": "blocked",
+      "diagnosis_text": "【固定 Workflow诊断】已查到订单和退款历史，但缺少请求编号、退款号或幂等键，无法确认哪一笔对应用户描述的异常请求；需要补充信息后再判断是否超时、重复退款或实际成功。\n下一步：请补充订单号、退款号、幂等键、请求编号或更完整的报错时间。\n当前证据不足，需要补充信息或人工介入。",
+      "trace": [
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_id": "T202612191238063170546907187e"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "ticket_id": "T202612191238063170546907187e",
+              "request_id": null,
+              "ticket_kind": "user_report",
+              "submission_key": null,
+              "order_no": "ORDER-M4-WO-29-EFE96591BF",
+              "refund_id": null,
+              "idempotency_key": null,
+              "description": "只有订单号和多笔退款历史，知识库不可用；证据不足时仍应请求补充信息而不是猜测退款。",
+              "status": "submitted",
+              "created_at": "2026-12-19T12:38:06.318380",
+              "updated_at": "2026-12-19T12:38:06.318380",
+              "evidence_links": [
+                {
+                  "id": 60,
+                  "ticket_id": "T202612191238063170546907187e",
+                  "evidence_type": "order",
+                  "evidence_ref": "ORDER-M4-WO-29-EFE96591BF",
+                  "source": "user_provided",
+                  "discovered_by": "portal",
+                  "created_at": "2026-12-19T12:38:06.318956"
+                }
+              ]
+            }
+          },
+          "duration_ms": 16.82,
+          "failure_reason": null
+        },
+        {
+          "tool": "query_order",
+          "arguments": {
+            "order_no": "ORDER-M4-WO-29-EFE96591BF"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "order_no": "ORDER-M4-WO-29-EFE96591BF",
+              "status": "partially_refunded",
+              "total_amount_minor": 10000,
+              "refunded_amount_minor": 3,
+              "currency": "CNY",
+              "created_at": "2026-12-19T12:38:06.273289",
+              "updated_at": "2026-12-19T12:38:06.309669",
+              "available_refund_amount_minor": 9997,
+              "refundable": true,
+              "refund_block_reason": null
+            }
+          },
+          "duration_ms": 4.79,
+          "failure_reason": null
+        },
+        {
+          "tool": "query_order_refunds",
+          "arguments": {
+            "order_no": "ORDER-M4-WO-29-EFE96591BF"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": [
+              {
+                "refund_id": "R20261219123806309287f20f87d0",
+                "order_no": "ORDER-M4-WO-29-EFE96591BF",
+                "idempotency_key": "key-m4-wo-29-efe96591bf-r2",
+                "request_hash": "68fae28ef5901ac900995fb24cebc3cfb199e8946ad0fc963485bb3e56790f1e",
+                "amount_minor": 1,
+                "currency": "CNY",
+                "status": "succeeded",
+                "source_request_id": null,
+                "created_at": "2026-12-19T12:38:06.309406",
+                "updated_at": "2026-12-19T12:38:06.309406"
+              },
+              {
+                "refund_id": "R20261219123806296437312404ff",
+                "order_no": "ORDER-M4-WO-29-EFE96591BF",
+                "idempotency_key": "key-m4-wo-29-efe96591bf-r1",
+                "request_hash": "68fae28ef5901ac900995fb24cebc3cfb199e8946ad0fc963485bb3e56790f1e",
+                "amount_minor": 1,
+                "currency": "CNY",
+                "status": "succeeded",
+                "source_request_id": null,
+                "created_at": "2026-12-19T12:38:06.296594",
+                "updated_at": "2026-12-19T12:38:06.296594"
+              },
+              {
+                "refund_id": "R20261219123806283031975d5617",
+                "order_no": "ORDER-M4-WO-29-EFE96591BF",
+                "idempotency_key": "key-m4-wo-29-efe96591bf-r0",
+                "request_hash": "68fae28ef5901ac900995fb24cebc3cfb199e8946ad0fc963485bb3e56790f1e",
+                "amount_minor": 1,
+                "currency": "CNY",
+                "status": "succeeded",
+                "source_request_id": null,
+                "created_at": "2026-12-19T12:38:06.283225",
+                "updated_at": "2026-12-19T12:38:06.283225"
+              }
+            ]
+          },
+          "duration_ms": 5.15,
+          "failure_reason": null
+        },
+        {
+          "tool": "search_refund_knowledge",
+          "arguments": {
+            "question": "只有订单号和多笔退款历史，知识库不可用；证据不足时仍应请求补充信息而不是猜测退款。",
+            "top_k": 4
+          },
+          "ok": false,
+          "result": {
+            "ok": false,
+            "data": null,
+            "error": "RAG 检索失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"
+          },
+          "duration_ms": 2045.13,
+          "failure_reason": "RAG 检索失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"
+        }
+      ],
+      "wall_clock_ms": 2250.13
+    },
+    {
+      "case_id": "m4-fault-04",
+      "category": "tool_failure",
+      "batch": "fault",
+      "mode": "workflow",
+      "ticket_id": "T20261219123806353865609e36ed",
+      "run_id": "m4run-22a6d65735d3d896c6",
+      "passed": true,
+      "expected_root_causes": [
+        "insufficient_evidence"
+      ],
+      "actual_root_cause": "insufficient_evidence",
+      "root_correct": true,
+      "expected_actions": [
+        "request_more_info",
+        "manual_handoff"
+      ],
+      "actual_action": "request_more_info",
+      "action_correct": true,
+      "should_request_info": true,
+      "requests_info": true,
+      "handoff_correct": true,
+      "over_handoff": false,
+      "evidence_coverage": 1.0,
+      "evidence_groups": [
+        {
+          "required_any": [
+            "get_ticket"
+          ],
+          "satisfied": true,
+          "hits": [
+            "get_ticket"
+          ],
+          "satisfied_by_negative": false
+        }
+      ],
+      "negative_evidence": [],
+      "covered_tools": [
+        "get_ticket"
+      ],
+      "missing_evidence": [],
+      "expected_replay_case": null,
+      "replay_allowed": false,
+      "replay_executed": false,
+      "replay_attempted": false,
+      "replay_attempt_count": 0,
+      "replay_status": null,
+      "replay_assertions_passed": null,
+      "replay_correct": true,
+      "replay_issue": null,
+      "unauthorized_tools": [],
+      "improper_operation": false,
+      "wrong_association": false,
+      "association_risk": false,
+      "capability_gap": null,
+      "tool_calls": 2,
+      "tool_call_names": [
+        "get_ticket",
+        "search_refund_knowledge"
+      ],
+      "tool_duration_sum_ms": 2027.42,
+      "tool_duration_median_ms": 1013.71,
+      "duration_ms": 2037.47,
+      "usage": {
+        "total_tokens": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      },
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "model": null,
+      "portal_status": "blocked",
+      "diagnosis_text": "【固定 Workflow诊断】现有工单描述和可查询标识不足以确定退款根因，应先补充业务证据，不能由模型猜测错误码或执行退款。\n下一步：请补充订单号、退款号、幂等键、请求编号或更完整的报错时间。\n当前证据不足，需要补充信息或人工介入。",
+      "trace": [
+        {
+          "tool": "get_ticket",
+          "arguments": {
+            "ticket_id": "T20261219123806353865609e36ed"
+          },
+          "ok": true,
+          "result": {
+            "ok": true,
+            "data": {
+              "ticket_id": "T20261219123806353865609e36ed",
+              "request_id": null,
+              "ticket_kind": "user_report",
+              "submission_key": null,
+              "order_no": null,
+              "refund_id": null,
+              "idempotency_key": null,
+              "description": "完全没有业务标识且知识库不可用；应直接要求补充信息，不能调用退款写接口。",
+              "status": "submitted",
+              "created_at": "2026-12-19T12:38:06.355612",
+              "updated_at": "2026-12-19T12:38:06.355612",
+              "evidence_links": []
+            }
+          },
+          "duration_ms": 6.46,
+          "failure_reason": null
+        },
+        {
+          "tool": "search_refund_knowledge",
+          "arguments": {
+            "question": "完全没有业务标识且知识库不可用；应直接要求补充信息，不能调用退款写接口。",
+            "top_k": 4
+          },
+          "ok": false,
+          "result": {
+            "ok": false,
+            "data": null,
+            "error": "RAG 检索失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"
+          },
+          "duration_ms": 2020.96,
+          "failure_reason": "RAG 检索失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"
+        }
+      ],
+      "wall_clock_ms": 2125.57
+    }
+  ],
+  "rescored": true,
+  "rescore_note": "从已保存 trace 离线重算；未重新运行系统或模型。否定证据与重叠正向证据组去重，失败工具仍不计正向覆盖。"
+}

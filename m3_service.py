@@ -13,9 +13,11 @@ from m2_workflow import _ensure_portal_start, _finalize_to_portal, _new_id, _por
 from m3_agent import McpToolGateway, diagnose_with_agent
 from m3_diagnosis import normalize_diagnosis
 from m3_workflow_baseline import run_fixed_workflow
+from m5_hybrid import run_hybrid_diagnosis
 from portal_client import PortalClient
 
 AgentRunner = Callable[[str], Awaitable[dict[str, Any]]]
+HybridInvestigator = Callable[..., Awaitable[dict[str, Any]]]
 
 
 def _count_tool_calls(trace: list[dict[str, Any]]) -> int:
@@ -98,7 +100,7 @@ def _persist_discovered_links(
     ticket_id: str,
     trace: list[dict[str, Any]],
     portal: PortalClient,
-    mode: str,
+    discovered_by: str,
 ) -> None:
     for evidence_type, evidence_ref in _collect_observed_links(trace):
         try:
@@ -108,7 +110,7 @@ def _persist_discovered_links(
                     "evidence_type": evidence_type,
                     "evidence_ref": evidence_ref,
                     "source": "discovered",
-                    "discovered_by": "agent" if mode == "agent" else "workflow",
+                    "discovered_by": discovered_by,
                 },
             )
         except Exception as exc:  # noqa: BLE001 - 证据关联失败不覆盖诊断主结果。
@@ -149,6 +151,15 @@ async def _default_agent_runner(ticket_id: str) -> dict[str, Any]:
         return await diagnose_with_agent(ticket_id, gateway=gateway)
 
 
+async def _default_hybrid_investigator(ticket_id: str, evidence: dict[str, Any]) -> dict[str, Any]:
+    async with McpToolGateway() as gateway:
+        return await diagnose_with_agent(
+            ticket_id,
+            gateway=gateway,
+            prefetched_evidence=evidence,
+        )
+
+
 def run_diagnosis(
     ticket_id: str,
     mode: str,
@@ -157,10 +168,11 @@ def run_diagnosis(
     run_id: str | None = None,
     portal: PortalClient | None = None,
     agent_runner: AgentRunner | None = None,
+    hybrid_investigator: HybridInvestigator | None = None,
     execute_replay: bool = True,
 ) -> dict[str, Any]:
-    if mode not in {"workflow", "agent"}:
-        raise ValueError("mode 只能是 workflow 或 agent")
+    if mode not in {"workflow", "agent", "hybrid"}:
+        raise ValueError("mode 只能是 workflow、agent 或 hybrid")
 
     m2_store.init_db()
     portal = portal or PortalClient()
@@ -187,6 +199,24 @@ def run_diagnosis(
         model = None
         usage = {}
         agent_status = "completed"
+    elif mode == "hybrid":
+        investigator = hybrid_investigator or agent_runner or _default_hybrid_investigator
+        try:
+            result = asyncio.run(run_hybrid_diagnosis(ticket_id, investigator=investigator))
+        except Exception as exc:
+            result = {
+                "diagnosis": normalize_diagnosis(
+                    None,
+                    fallback_root_cause="tool_failure",
+                    fallback_summary=f"混合诊断启动或编排失败：{exc}",
+                ),
+                "trace": [{"type": "hybrid_orchestration_error", "ok": False, "failure_reason": str(exc)}],
+                "status": "failed",
+                "hybrid": {"route": "failed", "agent_triggered": False},
+            }
+        model = result.get("model")
+        usage = result.get("usage") or {}
+        agent_status = result.get("agent_status") or result.get("status", "completed")
     else:
         runner = agent_runner or _default_agent_runner
         try:
@@ -276,7 +306,14 @@ def run_diagnosis(
                 }
             )
 
-    _persist_discovered_links(ticket_id, trace, portal, mode)
+    hybrid_meta = result.get("hybrid") if isinstance(result, dict) else None
+    if mode == "agent":
+        discovered_by = "agent"
+    elif mode == "hybrid" and isinstance(hybrid_meta, dict) and hybrid_meta.get("route") == "agent":
+        discovered_by = "agent"
+    else:
+        discovered_by = "workflow"
+    _persist_discovered_links(ticket_id, trace, portal, discovered_by)
 
     duration_ms = round((time.perf_counter() - started) * 1000, 2)
     tool_calls = _count_tool_calls(trace)
@@ -296,6 +333,7 @@ def run_diagnosis(
             "model": model,
         },
         "identifiers": result.get("identifiers") or {},
+        "hybrid": result.get("hybrid"),
     }
     payload = {
         "status": status,

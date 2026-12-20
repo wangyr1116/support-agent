@@ -17,6 +17,7 @@ from typing import Any, Awaitable, Callable
 import m3_tools
 from m3_diagnosis import normalize_diagnosis
 from m3_llm import chat_completion
+from trace_context import mcp_subprocess_env
 
 SYSTEM_PROMPT = """你是退款工单诊断 Agent。
 你只能调用提供的只读查询工具和知识库检索工具，不能执行退款、修改金额、生成新幂等键、执行 SQL 或迁移工单状态。
@@ -84,7 +85,7 @@ class McpToolGateway:
         params = StdioServerParameters(
             command=sys.executable,
             args=[str(self.server_path)],
-            env={**os.environ},
+            env=mcp_subprocess_env(os.environ),
         )
         self._stdio_context = stdio_client(params)
         read_write = await self._stdio_context.__aenter__()
@@ -185,6 +186,7 @@ async def diagnose_with_agent(
     max_rounds: int = 8,
     max_tool_calls: int = 12,
     overall_timeout: float = 90.0,
+    prefetched_evidence: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     own_gateway = gateway is None
@@ -194,9 +196,16 @@ async def diagnose_with_agent(
     trace: list[dict[str, Any]] = []
     usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     model_name = None
+    user_content = f"请诊断工单 {ticket_id}。先调用 get_ticket 获取描述和标识，再根据证据选择后续工具。"
+    if prefetched_evidence:
+        user_content += (
+            "\n\nWorkflow 已收集的证据如下。请优先复用；只有需要区分候选记录、"
+            "核对标识归属或补充否定证据时才重复/追加只读查询：\n"
+            + json.dumps(prefetched_evidence, ensure_ascii=False, default=str)[:24000]
+        )
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"请诊断工单 {ticket_id}。先调用 get_ticket 获取描述和标识，再根据证据选择后续工具。"},
+        {"role": "user", "content": user_content},
     ]
 
     async def run() -> dict[str, Any]:

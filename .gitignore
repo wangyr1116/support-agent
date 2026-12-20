@@ -23,3 +23,6 @@ __pycache__/
 /practice_ticket_summary.py
 /.vscode/
 /.idea/
+
+/data/*.log
+/data/*.jsonl

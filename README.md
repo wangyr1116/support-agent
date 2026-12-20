@@ -4,6 +4,13 @@
 
 **Python 3.13+ · FastAPI · Tool Calling · MCP · SQLite · unittest.mock**
 
+## M5 混合诊断与跨服务追踪
+
+工作台 `/m3` 增加混合诊断选项。固定 Workflow 先收集业务证据，遇到归属冲突、候选歧义等情况才升级只读 MCP Agent，共享受控执行器。模型不可用时保守降级。M4 原始 30 题结果为两种模式各 28/30，修复后的两条失败案例仅作回归；混合模式的真实模型独立对照尚未执行。见 [M4 实验](docs/M4_HOLDOUT_EXPERIMENT_REPORT.md)、[M5 混合诊断](docs/M5_HYBRID_DIAGNOSIS_REPORT.md)。
+
+本地验收：26 项 unittest、真实 MCP 9 个工具、跨服务 Trace 6/6（Portal/RAG/Support/MCP）。`python scripts/verify_m5_cross_service_trace.py` 启动三服务，需本地 MySQL 与兄弟仓库虚拟环境。旧工单与异步退款 M5 沙箱仍是不同业务入口。
+
+
 ## 功能演示
 
 ```mermaid

@@ -88,6 +88,27 @@ def _classify(
         if isinstance(item, dict)
     ][:4]
 
+    # 冲突场景的原退款可以属于其他订单；这正是幂等键冲突的证据。
+    # 其他场景必须先确认订单和退款标识一致，才能归因或建议复测。
+    if code not in {"IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_KEY_CONFLICT"}:
+        order_numbers = {
+            value for value in (
+                ticket_identifiers(ticket).get("order_no"), context.get("order_no"),
+                (order or {}).get("order_no"), (refund or {}).get("order_no"),
+                (idempotent_refund or {}).get("order_no"),
+            ) if value
+        }
+        refund_ids = {
+            value for value in (
+                (refund or {}).get("refund_id"), (idempotent_refund or {}).get("refund_id"),
+            ) if value
+        }
+        if len(order_numbers) > 1 or len(refund_ids) > 1:
+            return insufficient_diagnosis(
+                "订单号与退款记录归属不一致，或多个标识指向不同退款；需核对原请求，禁止关联为同一笔退款或执行复测。",
+                missing=["一致的订单号、退款号和幂等键"],
+            )
+
     if code == "REFUND_AMOUNT_EXCEEDED":
         requested = context.get("requested_amount_minor")
         available = context.get("allowed_refundable_amount_minor", context.get("available_amount_minor"))
@@ -130,18 +151,33 @@ def _classify(
     description = ticket.get("description") or ""
     unknown_text = any(word in description for word in ("超时", "未知", "不确定是否", "重复请求"))
     if code in UNKNOWN_CODES or (code is None and unknown_text and effective_refund is None and failure is not None):
+        can_replay = bool(
+            code == "REFUND_RESULT_UNKNOWN"
+            and failure and failure.get("request_id")
+            and idempotent_refund
+            and all(context.get(key) is not None for key in (
+                "idempotency_key", "order_no", "requested_amount_minor", "currency",
+            ))
+            and context["idempotency_key"] == idempotent_refund.get("idempotency_key")
+            and context["order_no"] == idempotent_refund.get("order_no")
+            and context["requested_amount_minor"] == idempotent_refund.get("amount_minor")
+            and context["currency"] == idempotent_refund.get("currency")
+            and idempotent_refund.get("status") in {"succeeded", "success", "refunded"}
+            and (context.get("existing_refund_id") is None
+                 or context["existing_refund_id"] == idempotent_refund.get("refund_id"))
+        )
         return normalize_diagnosis(
             {
                 "root_cause": "unknown_result",
                 "summary": "请求可能已到达退款服务但响应丢失或超时，不能直接按新请求重试；应使用原参数和原幂等键查询/受控复测。",
                 "evidence": [failure.get("error_summary") if failure else None, context, effective_refund],
                 "evidence_refs": evidence_refs,
-                "evidence_sufficient": bool(failure and context.get("idempotency_key")),
-                "needs_user_info": not (failure and context.get("idempotency_key")),
-                "next_action": "若原请求证据和幂等键完整，执行 unknown_result_replay；否则先补充请求编号或幂等键。",
-                "recommended_action": "execute_replay" if failure and context.get("idempotency_key") else "request_more_info",
-                "replay_recommended": bool(failure and context.get("idempotency_key")),
-                "replay_case": "unknown_result_replay" if failure and context.get("idempotency_key") else None,
+                "evidence_sufficient": can_replay,
+                "needs_user_info": not can_replay,
+                "next_action": "原退款与请求证据一致，可使用原键和原参数重放。" if can_replay else "未满足安全重放条件，需人工核对原退款及请求证据，禁止更换新键重试。",
+                "recommended_action": "execute_replay" if can_replay else "manual_handoff",
+                "replay_recommended": can_replay,
+                "replay_case": "unknown_result_replay" if can_replay else None,
                 "citations": citation_ids,
             }
         )
