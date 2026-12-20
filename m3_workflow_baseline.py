@@ -256,6 +256,22 @@ def run_fixed_workflow(ticket_id: str) -> dict[str, Any]:
         diagnosis["recommended_action"] = "manual_handoff"
         return {"diagnosis": diagnosis, "tool_trace": trace, "request_id": None, "identifiers": {}}
 
+    if ticket.get("ticket_kind") == "async_refund":
+        evidence = ticket.get("async_refund_evidence") or {}
+        refund = evidence.get("refund") or {}
+        rag = _data(_call(trace, "search_refund_knowledge", {"question": "异步退款超时 结果未知 原幂等键 对账 " + str(refund.get("status", "")), "top_k": 4})) or {}
+        terminal = refund.get("status") in {"succeeded", "failed"}
+        summary = (f"关联退款 {refund.get('refund_id')} 当前为 {refund.get('status')}，请核对已记录的渠道请求与金额状态。" if refund else "缺少关联退款证据，需人工核查。")
+        diagnosis = normalize_diagnosis({
+            "root_cause": "already_succeeded" if refund.get("status") == "succeeded" else "other" if terminal else "unknown_result" if refund else "insufficient_evidence",
+            "summary": summary, "evidence": [evidence], "evidence_sufficient": terminal,
+            "recommended_action": "query_only" if terminal else "manual_handoff", "needs_user_info": not terminal,
+            "next_action": "接入方核对终态并确认工单。" if terminal else "保留预占；由原任务及对账机制查询原退款，不执行新退款。",
+            "replay_recommended": False,
+            "citations": [{"source": r.get("source"), "chunk_id": r.get("chunk_id")} for r in rag.get("results", [])],
+        })
+        return {"diagnosis": diagnosis, "tool_trace": trace, "request_id": None, "identifiers": ticket_identifiers(ticket)}
+
     identifiers = ticket_identifiers(ticket)
     request_id = identifiers.get("request_id") or ticket.get("request_id")
     idempotency_key = identifiers.get("idempotency_key")

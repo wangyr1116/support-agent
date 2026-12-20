@@ -8,7 +8,7 @@
 
 工作台 `/m3` 增加混合诊断选项。固定 Workflow 先收集业务证据，遇到归属冲突、候选歧义等情况才升级只读 MCP Agent，共享受控执行器。模型不可用时保守降级。M4 原始 30 题结果为两种模式各 28/30，修复后的两条失败案例仅作回归；混合模式的真实模型独立对照尚未执行。见 [M4 实验](docs/M4_HOLDOUT_EXPERIMENT_REPORT.md)、[M5 混合诊断](docs/M5_HYBRID_DIAGNOSIS_REPORT.md)。
 
-本地验收：26 项 unittest、真实 MCP 9 个工具、跨服务 Trace 6/6（Portal/RAG/Support/MCP）。`python scripts/verify_m5_cross_service_trace.py` 启动三服务，需本地 MySQL 与兄弟仓库虚拟环境。旧工单与异步退款 M5 沙箱仍是不同业务入口。
+本地验收：26 项 unittest、真实 MCP 9 个工具、跨服务 Trace 6/6（Portal/RAG/Support/MCP）。`python scripts/verify_m5_cross_service_trace.py` 启动三服务，需本地 MySQL 与兄弟仓库虚拟环境。M5 异步退款已通过自动生成的关联工单接入诊断工作台，工单详情提供当前退款、订单金额、渠道调用和任务状态证据。Worker/对账负责资金恢复，诊断工具保持只读；终态由门户校验后交接入方确认。新增闭环 7/7，跨服务验收合计 13/13。
 
 
 ## 功能演示

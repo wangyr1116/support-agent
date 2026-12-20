@@ -95,7 +95,7 @@ def read_jsonl(path: Path) -> list[dict]:
 def run_setup() -> None:
     env = os.environ.copy()
     env.update({
-        "DB_NAME": "api_portal_m5",
+        "DB_NAME": f"api_portal_m5_link_{RUN_ID}",
         "DB_PORT": "3307",
         "DB_HOST": "127.0.0.1",
         "DB_USER": "root",
@@ -104,7 +104,8 @@ def run_setup() -> None:
     code = """
 from app.db import init_db, connect
 from app.m5_async_refunds import init_m5_schema
-init_db(); init_m5_schema()
+from app.m5_jobs import init_job_schema
+init_db(); init_m5_schema(); init_job_schema()
 with connect() as c:
     with c.cursor() as cur:
         cur.execute('''
@@ -154,12 +155,13 @@ def main() -> int:
     run_setup()
     base_env = os.environ.copy()
     base_env.update({
-        "DB_NAME": "api_portal_m5",
+        "DB_NAME": f"api_portal_m5_link_{RUN_ID}",
         "DB_PORT": "3307",
         "DB_HOST": "127.0.0.1",
         "DB_USER": "root",
         "DB_PASSWORD": "",
         "M5_LOG_FILE": str(PORTAL_LOG),
+        "M5_CHANNEL_BASE_URL": "http://127.0.0.1:8022",
         "M5_LOG_LEVEL": "INFO",
         "PYTHONUNBUFFERED": "1",
     })
@@ -198,6 +200,7 @@ def main() -> int:
         ROOT, support_env,
     )
 
+    channel = start_process("channel", [str(PORTAL_PY), "-m", "uvicorn", "app.main:m5_channel_app", "--host", "127.0.0.1", "--port", "8022"], PORTAL_ROOT, base_env)
     checks = []
 
     def record(name: str, ok: bool, detail: dict):
@@ -251,6 +254,34 @@ def main() -> int:
                {"status": status, "response_keys": list(run_body.keys()),
                 "run_status": (run_body.get("data") or {}).get("status")})
 
+        if not wait_port(8022, 20):
+            raise RuntimeError("mock channel unavailable")
+        async_order = f"M5-LINK-{RUN_ID}"
+        status, _, _ = http("POST", f"{PORTAL_URL}/api/m5/orders", payload={"order_no": async_order, "total_amount_minor": 10000})
+        assert status == 200
+        status, _, body = http("POST", f"{PORTAL_URL}/api/m5/refunds", headers={"Idempotency-Key": f"m5-link-{RUN_ID}"}, payload={"order_no": async_order, "amount_minor": 3000, "scenario": "timeout_then_success"})
+        assert status == 200
+        refund_id = body["data"]["refund_id"]
+        status, _, body = http("POST", f"{PORTAL_URL}/api/m5/refunds/{refund_id}/submit")
+        record("async_unknown_creates_incident", status == 200 and body["data"]["status"] == "unknown", {"refund": refund_id})
+        http("POST", f"{PORTAL_URL}/api/m5/refunds/{refund_id}/submit")
+        _, _, listed = http("GET", f"{SUPPORT_URL}/api/m3/tickets")
+        linked = [t for t in listed["data"] if t.get("refund_id") == refund_id and t.get("ticket_kind") == "async_refund"]
+        record("async_incident_deduplicated", len(linked) == 1, {"count": len(linked)})
+        linked_id = linked[0]["ticket_id"]
+        _, _, evidence = http("GET", f"{PORTAL_URL}/api/tickets/{linked_id}")
+        record("async_incident_evidence", bool(evidence["data"]["async_refund_evidence"]["attempts"]), {})
+        _, _, first_run = http("POST", f"{SUPPORT_URL}/api/m3/tickets/{linked_id}/runs", payload={"mode":"workflow"})
+        _, _, first_ticket = http("GET", f"{PORTAL_URL}/api/tickets/{linked_id}")
+        record("async_active_stays_investigating", first_run.get("ok") and first_ticket["data"]["status"] == "investigating", {})
+        _, _, final = http("POST", f"{PORTAL_URL}/api/m5/refunds/{refund_id}/query")
+        record("async_original_refund_settled", final["data"]["status"] == "succeeded", {})
+        _, _, run = http("POST", f"{SUPPORT_URL}/api/m3/tickets/{linked_id}/runs", payload={"mode":"hybrid"})
+        _, _, ready = http("GET", f"{PORTAL_URL}/api/tickets/{linked_id}")
+        record("async_terminal_ready_for_confirmation", run.get("ok") and ready["data"]["status"] == "pending_user_verification", {"status": ready["data"]["status"]})
+        _, _, closed = http("POST", f"{PORTAL_URL}/api/tickets/{linked_id}/verification", payload={"result":"confirmed"})
+        record("async_incident_confirmed", closed["data"]["status"] == "resolved", {})
+
         portal_rows = read_jsonl(PORTAL_LOG)
         trace_portal = [row for row in portal_rows if row.get("request_id") == TRACE_ID]
         portal_paths = {row.get("path") for row in trace_portal}
@@ -280,7 +311,7 @@ def main() -> int:
                 "portal_logs": mcp_portal[:2]})
 
     finally:
-        for process in (support, rag, portal):
+        for process in (support, rag, portal, channel):
             try:
                 process.terminate()
                 process.wait(timeout=10)

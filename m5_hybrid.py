@@ -116,6 +116,8 @@ def collect_evidence_snapshot(workflow_result: dict[str, Any]) -> dict[str, Any]
             ticket = data.get("ticket", data)
             failure = data.get("failure")
             add_order(ticket)
+            if ticket.get("ticket_kind") == "async_refund":
+                add_refund((ticket.get("async_refund_evidence") or {}).get("refund"))
             if isinstance(failure, dict):
                 context = failure.get("business_context") or {}
                 add_order(context)
