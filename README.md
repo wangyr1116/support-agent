@@ -2,7 +2,36 @@
 
 面向 API 接入故障的技术支持助手。支持人员从 [API 接入门户](https://github.com/wangyr1116/api-portal) 获取工单，按固定 Workflow 或动态 MCP Agent 收集业务证据，结合 [RAG QA System](https://github.com/wangyr1116/rag-qa-system) 检索排障文档，经门户受控执行器验证修正方案，再回填结论供接入方确认。所有业务数据为本地沙箱数据。
 
-**Python 3.13+ · FastAPI · Tool Calling · MCP · SQLite · unittest.mock**
+**Python 3.13+ · FastAPI · Tool Calling · MCP · Workflow · SQLite · 自动评测**
+
+## M5 最终定位：只读诊断与人工确认闭环
+
+Support Agent 在退款链路中承担**证据查询、Workflow/Agent 诊断和处理建议**，不直接执行退款、补偿或对账写操作；资金恢复由 API Portal 的原 Worker、主动查询和对账任务负责。
+
+```text
+退款超时/结果未知
+→ Portal 幂等创建异常工单
+→ Workflow 优先收集 Portal 退款、订单、任务证据并检索 RAG
+→ 冲突或未知场景升级只读 Agent/MCP
+→ Portal 查询或对账确认退款终态
+→ 工单进入 pending_user_verification
+→ 接入方显式 confirmed 后 resolved
+```
+
+最新跨服务复跑 **13/13 通过**，其中异步异常建单、重复异常去重、证据查询、未知状态保持调查中、原退款结算、终态待确认和接入方确认共 7 项闭环检查通过；Portal 异步退款专项 **8/8**、自动化回归 **28 项通过**。
+
+- 混合诊断设计：[`docs/M5_HYBRID_DIAGNOSIS_REPORT.md`](docs/M5_HYBRID_DIAGNOSIS_REPORT.md)
+- 跨服务 Trace 报告：[`docs/M5_CROSS_SERVICE_TRACE_REPORT.md`](docs/M5_CROSS_SERVICE_TRACE_REPORT.md)
+- 岗位 JD 与技能映射：[`docs/M5_JD_SKILL_MAPPING.md`](docs/M5_JD_SKILL_MAPPING.md)
+- Docker Compose 部署与卷恢复报告：[API Portal Docker 验收报告](https://github.com/wangyr1116/api-portal/blob/main/docs/M5_DOCKER_DEPLOYMENT_REPORT.md)
+
+本地一键跨服务验收会自行启动测试服务并使用隔离数据库：
+
+```powershell
+python scripts/verify_m5_cross_service_trace.py
+```
+
+Docker 多服务启动方式见 API Portal 的 [`compose.m5.yml`](https://github.com/wangyr1116/api-portal/blob/main/compose.m5.yml)；容器内 Support 通过 `http://portal:8010` 访问 Portal、通过 `http://rag:8000` 访问 RAG，诊断会话保存在 `support_data` 命名卷。
 
 ## M5 混合诊断与跨服务追踪
 
