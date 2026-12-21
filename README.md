@@ -40,6 +40,22 @@ Docker 多服务启动方式见 API Portal 的 [`compose.m5.yml`](https://github
 本地验收：26 项 unittest、真实 MCP 9 个工具、跨服务 Trace 6/6（Portal/RAG/Support/MCP）。`python scripts/verify_m5_cross_service_trace.py` 启动三服务，需本地 MySQL 与兄弟仓库虚拟环境。M5 异步退款已通过自动生成的关联工单接入诊断工作台，工单详情提供当前退款、订单金额、渠道调用和任务状态证据。Worker/对账负责资金恢复，诊断工具保持只读；终态由门户校验后交接入方确认。新增闭环 7/7，跨服务验收合计 13/13。
 
 
+## 快速体验
+
+推荐使用 [统一 Docker Compose 启动指南](https://github.com/wangyr1116/api-portal#快速部署推荐)，打开 [支持工作台](http://127.0.0.1:18020/m3)。选择异步退款工单并执行 Workflow 或 Hybrid，查看实时业务证据、RAG 引用及诊断记录。模型 API Key 可选，动态 Agent 需要有效密钥。
+
+## 核心代码导航
+
+| 模块 | 实现 |
+|---|---|
+| `m3_agent.py`、`m3_mcp_server.py` | 模型多轮工具调用、MCP 只读工具 |
+| `m3_workflow_baseline.py`、`m5_hybrid.py` | 规则诊断和动态路由 |
+| `m3_service.py`、`m2_store.py` | 受控执行、回填、诊断持久化 |
+| `api.py`、`static/m3.html` | SSE 问答、工作台 |
+
+<details>
+<summary>历史版本、原始评测、独立启动及接口文档</summary>
+
 ## 功能演示
 
 ```mermaid
@@ -404,3 +420,5 @@ python test_api.py
 工单写入和状态变更由 Portal 管理。尚无认证授权、跨任务记忆、并发性能测试或生产部署验证。提示词不能保证抵抗注入。候选来源需要人工核对语义支持，不能从通用 422 文档推断某张工单的实际根因。
 
 追加冒烟：使用真实 DeepSeek 模型对一条自然语言模糊工单执行混合诊断，Workflow 预取结果后升级 Agent，模型成功完成、复用 4 个成功工具调用、新增 2 次工具调用，未执行复测。该单例不能替代独立三模式评测。
+
+</details>
