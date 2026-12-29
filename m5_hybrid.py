@@ -69,7 +69,10 @@ def collect_evidence_snapshot(workflow_result: dict[str, Any]) -> dict[str, Any]
         if not isinstance(item, dict) or not item.get("tool"):
             continue
         tool = item.get("tool")
-        ok = item.get("ok") is not False
+        result = item.get("result")
+        ok = item.get("ok") is not False and not (
+            isinstance(result, dict) and result.get("ok") is False
+        )
         data = _result_data(item) if ok else None
         calls.append(
             {
@@ -112,18 +115,22 @@ def collect_evidence_snapshot(workflow_result: dict[str, Any]) -> dict[str, Any]
                         }
                     )
 
-        if tool in {"get_ticket", "get_ticket_failure"} and isinstance(data, dict):
-            ticket = data.get("ticket", data)
+        if tool in {
+            "get_ticket", "get_ticket_failure",
+            "get_failure_by_request_id", "get_failure_by_idempotency_key",
+        } and isinstance(data, dict):
+            # Ticket lookup may return a ticket or a wrapper. Failure lookups
+            # may return the failure itself or a nested failure object.
+            if tool in {"get_ticket", "get_ticket_failure"}:
+                ticket = data.get("ticket", data)
+                if isinstance(ticket, dict):
+                    add_order(ticket)
+                    if ticket.get("ticket_kind") == "async_refund":
+                        add_refund((ticket.get("async_refund_evidence") or {}).get("refund"))
+            add_refund(data.get("business_context"))
             failure = data.get("failure")
-            add_order(ticket)
-            if ticket.get("ticket_kind") == "async_refund":
-                add_refund((ticket.get("async_refund_evidence") or {}).get("refund"))
             if isinstance(failure, dict):
-                context = failure.get("business_context") or {}
-                add_order(context)
-                add_refund(context)
-        elif tool in {"get_failure_by_request_id", "get_failure_by_idempotency_key"} and isinstance(data, dict):
-            add_order(data.get("business_context") or {})
+                add_refund(failure.get("business_context"))
         elif tool == "query_order":
             add_order(data)
         elif tool in {"query_refund_by_id", "query_refund_by_idempotency_key"}:
@@ -165,6 +172,98 @@ def collect_evidence_snapshot(workflow_result: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def _has_order_conflict(snapshot: dict[str, Any]) -> bool:
+    identifiers = snapshot.get("observed_identifiers") or {}
+    orders = set(identifiers.get("order_numbers") or [])
+    ticket_order = (snapshot.get("identifiers") or {}).get("order_no")
+    if isinstance(ticket_order, str) and ticket_order.strip():
+        orders.add(ticket_order.strip())
+    orders.update(
+        str(refund["order_no"]).strip()
+        for refund in snapshot.get("refund_records") or []
+        if refund.get("order_no")
+    )
+    return len(orders) > 1
+
+
+def _has_bound_refund_conflict(
+    workflow_result: dict[str, Any], trace: list[dict[str, Any]]
+) -> bool:
+    """Check direct lookups of the original refund identity, not all history."""
+    fields = ("refund_id", "idempotency_key")
+
+    def value(record, key):
+        raw = record.get(key) if isinstance(record, dict) else None
+        return raw.strip() if isinstance(raw, str) and raw.strip() else None
+
+    identifiers = workflow_result.get("identifiers") or {}
+    bound = {key: value(identifiers, key) for key in fields}
+    request_id = value(identifiers, "request_id") or value(workflow_result, "request_id")
+
+    # Fill missing ticket identifiers only from successful Workflow failure
+    # evidence whose request_id matches the already bound original request.
+    if request_id:
+        for item in _successful_tool_calls(workflow_result.get("tool_trace") or []):
+            if item.get("tool") not in {
+                "get_ticket_failure", "get_failure_by_request_id", "get_failure_by_idempotency_key",
+            }:
+                continue
+            data = _result_data(item)
+            if not isinstance(data, dict):
+                continue
+            for failure in (data, data.get("failure")):
+                if value(failure, "request_id") != request_id:
+                    continue
+                context = failure.get("business_context")
+                for key in fields:
+                    if not bound[key]:
+                        bound[key] = value(context, key)
+
+    by_tool = {
+        "query_refund_by_id": "refund_id",
+        "query_refund_by_idempotency_key": "idempotency_key",
+    }
+    observed = {key: set() for key in fields}
+    for item in _successful_tool_calls(trace):
+        field = by_tool.get(item.get("tool"))
+        if not field or not bound[field]:
+            continue
+        if value(item.get("arguments"), field) != bound[field]:
+            continue
+        record = _result_data(item)
+        for key in fields:
+            returned = value(record, key)
+            if not returned:
+                continue
+            if bound[key] and returned != bound[key]:
+                return True
+            observed[key].add(returned)
+            if len(observed[key]) > 1:
+                return True
+    return False
+
+
+def _is_bound_idempotency_query(workflow_result: dict[str, Any]) -> bool:
+    """Only the fixed, evidenced idempotency-conflict query may cross orders."""
+    diagnosis = workflow_result.get("diagnosis") or {}
+    return bool(
+        diagnosis.get("root_cause") == "idempotency_conflict"
+        and diagnosis.get("evidence_sufficient") is True
+        and not diagnosis.get("needs_user_info")
+        and diagnosis.get("recommended_action") == "execute_replay"
+        and diagnosis.get("replay_recommended") is True
+        and diagnosis.get("replay_case") == "idempotency_conflict_query"
+        and workflow_result.get("request_id")
+        and any(
+            isinstance(ref, dict)
+            and ref.get("type") == "request_failure"
+            and ref.get("request_id") == workflow_result.get("request_id")
+            and ref.get("error_code") in {"IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_KEY_CONFLICT"}
+            for ref in diagnosis.get("evidence_refs") or []
+        )
+    )
+
+
 def decide_escalation(workflow_result: dict[str, Any], snapshot: dict[str, Any]) -> list[str]:
     """返回需要升级 Agent 的原因列表；空列表表示 Workflow 可直接结束。"""
     diagnosis = workflow_result.get("diagnosis") or {}
@@ -172,12 +271,18 @@ def decide_escalation(workflow_result: dict[str, Any], snapshot: dict[str, Any])
     action = diagnosis.get("recommended_action")
     summary = str(diagnosis.get("summary") or "")
     identifiers = snapshot.get("observed_identifiers") or {}
-    order_numbers = set(identifiers.get("order_numbers") or [])
-    refund_records = snapshot.get("refund_records") or []
+    conflict = (
+        _has_order_conflict(snapshot)
+        or _has_bound_refund_conflict(workflow_result, workflow_result.get("tool_trace") or [])
+        or "归属不一致" in summary
+        or "不属于" in summary
+    ) and not _is_bound_idempotency_query(workflow_result)
 
-    # 明确错误码、参数一致且受控复测方案已确定时，不调用模型，避免增加延迟和 Token。
+    # Check conflicting ownership before accepting the fast path.
+    # A bound deterministic idempotency-conflict query has its own business rule.
     if (
-        diagnosis.get("evidence_sufficient") is True
+        not conflict
+        and diagnosis.get("evidence_sufficient") is True
         and not diagnosis.get("needs_user_info")
         and action in {"execute_replay", "query_only", "blocked"}
         and (action != "execute_replay" or diagnosis.get("replay_case"))
@@ -186,13 +291,7 @@ def decide_escalation(workflow_result: dict[str, Any], snapshot: dict[str, Any])
 
     reasons: list[str] = []
 
-    cross_order_refunds = [
-        refund
-        for refund in refund_records
-        if refund.get("order_no")
-        and len(order_numbers - {str(refund.get("order_no"))}) >= 1
-    ]
-    if len(order_numbers) > 1 or cross_order_refunds or "归属不一致" in summary or "不属于" in summary:
+    if conflict:
         reasons.append("identifier_or_order_conflict")
 
     if root == "insufficient_evidence" and (
@@ -243,15 +342,50 @@ def apply_escalation_safety(
             "unknown_result_requires_evidence_cross_check",
         )
     )
+    unresolved_conflict = "identifier_or_order_conflict" in reasons
     workflow_allows_same_replay = (
-        workflow_diagnosis.get("replay_recommended") is True
+        not unresolved_conflict
+        and workflow_diagnosis.get("evidence_sufficient") is True
+        and not workflow_diagnosis.get("needs_user_info")
+        and workflow_diagnosis.get("recommended_action") == "execute_replay"
+        and workflow_diagnosis.get("replay_recommended") is True
         and workflow_diagnosis.get("replay_case")
         and diagnosis.get("replay_case") == workflow_diagnosis.get("replay_case")
         and diagnosis.get("recommended_action") == "execute_replay"
     )
 
     guard_event = None
-    if risky_escalation and diagnosis.get("recommended_action") == "execute_replay" and not workflow_allows_same_replay:
+    # Read-only is an action boundary, not a proof of correct attribution.
+    # Even conservative structured fields do not validate free text. Replace
+    # unverified claims whenever ownership is unresolved; retain safe actions.
+    if unresolved_conflict:
+        original_action = diagnosis.get("recommended_action")
+        original_case = diagnosis.get("replay_case")
+        diagnosis.update({
+            "root_cause": "insufficient_evidence",
+            "summary": "订单与退款记录归属存在未解决冲突，不能确认当前订单退款结果。",
+            "evidence": ["请核对原始只读工具轨迹中的订单与退款记录。"],
+            "evidence_refs": [],
+            "citations": [],
+            "evidence_sufficient": False,
+            "needs_user_info": True,
+            "recommended_action": (
+                original_action
+                if original_action in {"manual_handoff", "request_more_info"}
+                else "manual_handoff"
+            ),
+            "replay_recommended": False,
+            "replay_case": None,
+            "next_action": "核对原请求、订单号、退款号和幂等键；禁止自动复测。",
+        })
+        guard_event = {
+            "type": "hybrid_write_guard" if original_action == "execute_replay" else "hybrid_diagnosis_guard",
+            "ok": True,
+            "blocked_action": original_action,
+            "blocked_replay_case": original_case,
+            "reason": "unresolved_identifier_or_order_conflict",
+        }
+    elif risky_escalation and diagnosis.get("recommended_action") == "execute_replay" and not workflow_allows_same_replay:
         original_action = diagnosis.get("recommended_action")
         original_case = diagnosis.get("replay_case")
         diagnosis["recommended_action"] = "manual_handoff"
@@ -372,14 +506,30 @@ async def run_hybrid_diagnosis(
         model = agent_result.get("model")
         agent_status = agent_result.get("status", "completed")
 
+    # Re-evaluate the combined successful evidence, not just the pre-Agent
+    # reason list. This covers newly observed conflicts even on a failed Agent.
+    combined_snapshot = collect_evidence_snapshot({
+        **workflow_result,
+        "tool_trace": workflow_trace + agent_trace,
+    })
+    if (
+        _has_order_conflict(combined_snapshot)
+        or _has_bound_refund_conflict(workflow_result, workflow_trace + agent_trace)
+    ) and "identifier_or_order_conflict" not in reasons:
+        reasons = [*reasons, "identifier_or_order_conflict"]
+
     if agent_error or not isinstance(agent_result, dict) or agent_status == "failed":
-        fallback = normalize_diagnosis(workflow_result.get("diagnosis") or {})
+        fallback, fallback_guard = apply_escalation_safety(
+            {"diagnosis": workflow_result.get("diagnosis") or {}}, workflow_result, reasons
+        )
         fallback["hybrid_route"] = "workflow_fallback_after_agent_failure"
         fallback["hybrid_route_reasons"] = reasons
         trace = workflow_trace + [
             route_event,
             {"type": "hybrid_agent_failed", "ok": False, "failure_reason": agent_error or "agent_failed"},
         ] + agent_trace
+        if fallback_guard:
+            trace.append(fallback_guard)
         return {
             **workflow_result,
             "diagnosis": fallback,
@@ -392,6 +542,7 @@ async def run_hybrid_diagnosis(
                 "reasons": reasons,
                 "agent_triggered": True,
                 "agent_error": agent_error,
+                "guard_triggered": fallback_guard is not None,
                 "reused_successful_tool_calls": len(snapshot.get("already_called_tools") or []),
                 "new_tool_calls": sum(1 for item in agent_trace if isinstance(item, dict) and item.get("tool")),
             },
