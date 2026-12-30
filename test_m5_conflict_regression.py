@@ -113,7 +113,7 @@ class RefundAssociationRegression(unittest.IsolatedAsyncioTestCase):
 
     async def test_control_same_order_async_success_remains_query_only(self):
         result = await self.run_mocked_workflow(
-            {"order_no": A, "ticket_kind": "async_refund",
+            {"order_no": A, "ticket_kind": "async_refund", "refund_id": "R-DEMO",
              "async_refund_evidence": {"refund": refund(A)}},
         )
         self.assertEqual(result["diagnosis"]["root_cause"], "already_succeeded")
@@ -122,7 +122,7 @@ class RefundAssociationRegression(unittest.IsolatedAsyncioTestCase):
 
     async def test_async_cross_order_must_not_claim_success(self):
         result = await self.run_mocked_workflow(
-            {"order_no": A, "ticket_kind": "async_refund",
+            {"order_no": A, "ticket_kind": "async_refund", "refund_id": "R-DEMO",
              "async_refund_evidence": {"refund": refund(B)}},
         )
         self.assert_no_unresolved_success(result)

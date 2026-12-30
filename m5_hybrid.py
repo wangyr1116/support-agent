@@ -266,6 +266,9 @@ def _is_bound_idempotency_query(workflow_result: dict[str, Any]) -> bool:
 
 def decide_escalation(workflow_result: dict[str, Any], snapshot: dict[str, Any]) -> list[str]:
     """返回需要升级 Agent 的原因列表；空列表表示 Workflow 可直接结束。"""
+    # 异步工单由 Portal 的原单快照判断终态，缺证据或归属冲突交人工。
+    if workflow_result.get("async_route") in {"verify_identity", "await_channel", "terminal"}:
+        return []
     diagnosis = workflow_result.get("diagnosis") or {}
     root = diagnosis.get("root_cause")
     action = diagnosis.get("recommended_action")
@@ -343,6 +346,26 @@ def apply_escalation_safety(
         )
     )
     unresolved_conflict = "identifier_or_order_conflict" in reasons
+    original_id = (workflow_result.get("identifiers") or {}).get("refund_id")
+    if (not unresolved_conflict and original_id
+            and workflow_diagnosis.get("root_cause") == "tool_failure"):
+        calls = _successful_tool_calls(agent_result.get("trace") or agent_result.get("tool_trace") or [])
+        for item in reversed(calls):
+            if item.get("tool") != "query_refund_by_id" or (item.get("arguments") or {}).get("refund_id") != original_id:
+                continue
+            record = _result_data(item)
+            if (isinstance(record, dict) and record.get("refund_id") == original_id
+                    and record.get("status") == "succeeded"
+                    and record.get("order_no")
+                    and (workflow_result["identifiers"].get("order_no") or record["order_no"]) == record["order_no"]):
+                return normalize_diagnosis({
+                    "root_cause": "already_succeeded", "summary": f"按原编号复核退款 {original_id} 已成功。",
+                    "evidence": [record], "evidence_sufficient": True, "recommended_action": "query_only",
+                    "next_action": "核对原退款，避免重复提交。",
+                }), None
+            break
+        return dict(workflow_diagnosis), {"type": "hybrid_diagnosis_guard",
+                                         "reason": "missing_verified_retry", "ok": True}
     workflow_allows_same_replay = (
         not unresolved_conflict
         and workflow_diagnosis.get("evidence_sufficient") is True
@@ -439,6 +462,8 @@ async def run_hybrid_diagnosis(
     snapshot = collect_evidence_snapshot(workflow_result)
     reasons = decide_escalation(workflow_result, snapshot)
     workflow_trace = list(workflow_result.get("tool_trace") or [])
+    # Portal 的异步退款专用证据是该工单的状态来源。只读 Agent 不能代替渠道确认。
+    async_route = workflow_result.get("async_route")
     for item in workflow_trace:
         if isinstance(item, dict):
             item.setdefault("stage", "workflow")
@@ -446,14 +471,15 @@ async def run_hybrid_diagnosis(
     if not reasons:
         diagnosis = dict(workflow_result.get("diagnosis") or {})
         diagnosis["hybrid_route"] = "workflow"
-        diagnosis["hybrid_route_reasons"] = ["deterministic_contract_satisfied"]
+        route_reasons = [f"async_{async_route}" if async_route else "deterministic_contract_satisfied"]
+        diagnosis["hybrid_route_reasons"] = route_reasons
         return {
             **workflow_result,
             "diagnosis": diagnosis,
             "tool_trace": workflow_trace,
             "hybrid": {
                 "route": "workflow",
-                "reasons": ["deterministic_contract_satisfied"],
+                "reasons": route_reasons,
                 "agent_triggered": False,
                 "reused_successful_tool_calls": len(snapshot.get("already_called_tools") or []),
                 "new_tool_calls": 0,
@@ -549,6 +575,13 @@ async def run_hybrid_diagnosis(
         }
 
     final_diagnosis, guard_event = apply_escalation_safety(agent_result, workflow_result, reasons)
+    # 只有订单历史时，补查某条历史记录成功也不能证明它对应用户这次请求。
+    if ("multiple_refund_candidates_or_missing_association" in reasons
+            and "identifier_or_order_conflict" not in reasons
+            and workflow_result.get("diagnosis", {}).get("recommended_action") == "request_more_info"):
+        final_diagnosis = dict(workflow_result["diagnosis"])
+        guard_event = guard_event or {"type": "hybrid_diagnosis_guard", "ok": True,
+                                      "reason": "missing_original_request_binding"}
     final_diagnosis["hybrid_route"] = "agent"
     final_diagnosis["hybrid_route_reasons"] = reasons
 

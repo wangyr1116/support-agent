@@ -259,6 +259,24 @@ def run_fixed_workflow(ticket_id: str) -> dict[str, Any]:
     if ticket.get("ticket_kind") == "async_refund":
         evidence = ticket.get("async_refund_evidence") or {}
         refund = evidence.get("refund") or {}
+        order = evidence.get("order") or {}
+        mismatch = any(
+            expected and actual and expected != actual
+            for expected, actual in (
+                (ticket.get("order_no"), refund.get("order_no")),
+                (ticket.get("refund_id"), refund.get("refund_id")),
+                (order.get("order_no"), refund.get("order_no")),
+            )
+        )
+        if mismatch or not (refund.get("order_no") and refund.get("refund_id")
+                            and refund.get("status") in {"pending", "processing", "unknown", "succeeded", "failed"}
+                            and ticket.get("refund_id")):
+            diagnosis = insufficient_diagnosis(
+                "异步退款归属不一致或缺少关联证据，需人工核验原单。"
+            )
+            diagnosis.update(recommended_action="manual_handoff", next_action="核对工单与原退款，禁止复测。")
+            return {"diagnosis": diagnosis, "tool_trace": trace, "request_id": None,
+                    "identifiers": ticket_identifiers(ticket), "async_route": "verify_identity"}
         rag = _data(_call(trace, "search_refund_knowledge", {"question": "异步退款超时 结果未知 原幂等键 对账 " + str(refund.get("status", "")), "top_k": 4})) or {}
         terminal = refund.get("status") in {"succeeded", "failed"}
         summary = (f"关联退款 {refund.get('refund_id')} 当前为 {refund.get('status')}，请核对已记录的渠道请求与金额状态。" if refund else "缺少关联退款证据，需人工核查。")
@@ -270,7 +288,9 @@ def run_fixed_workflow(ticket_id: str) -> dict[str, Any]:
             "replay_recommended": False,
             "citations": [{"source": r.get("source"), "chunk_id": r.get("chunk_id")} for r in rag.get("results", [])],
         })
-        return {"diagnosis": diagnosis, "tool_trace": trace, "request_id": None, "identifiers": ticket_identifiers(ticket)}
+        return {"diagnosis": diagnosis, "tool_trace": trace, "request_id": None,
+                "identifiers": ticket_identifiers(ticket),
+                "async_route": "terminal" if terminal else "await_channel"}
 
     identifiers = ticket_identifiers(ticket)
     request_id = identifiers.get("request_id") or ticket.get("request_id")
@@ -329,6 +349,11 @@ def run_fixed_workflow(ticket_id: str) -> dict[str, Any]:
         idempotent_refund=idempotent_refund,
         citations=citations or [],
     )
+    if (refund_id and not refund and not idempotent_refund and not failure
+            and any(t["tool"] == "query_refund_by_id" and not t["ok"] for t in trace)):
+        diagnosis = insufficient_diagnosis("原退款编号查询失败，需按同一编号复核。")
+        diagnosis["root_cause"] = "tool_failure"
+        diagnosis["next_action"] = "按工单原退款编号重查，禁止新建退款。"
     return {
         "diagnosis": diagnosis,
         "tool_trace": trace,

@@ -154,6 +154,7 @@ def main() -> int:
 
     run_setup()
     base_env = os.environ.copy()
+    base_env["M5_WEBHOOK_URL"] = ""  # 此用例专测商家主动查单兜底
     base_env.update({
         "DB_NAME": f"api_portal_m5_link_{RUN_ID}",
         "DB_PORT": "3307",
@@ -259,7 +260,9 @@ def main() -> int:
         async_order = f"M5-LINK-{RUN_ID}"
         status, _, _ = http("POST", f"{PORTAL_URL}/api/m5/orders", payload={"order_no": async_order, "total_amount_minor": 10000})
         assert status == 200
-        status, _, body = http("POST", f"{PORTAL_URL}/api/m5/refunds", headers={"Idempotency-Key": f"m5-link-{RUN_ID}"}, payload={"order_no": async_order, "amount_minor": 3000, "scenario": "timeout_then_success"})
+        subprocess.run([str(PORTAL_PY), "-m", "app.channel_faults", f"m5-link-{RUN_ID}", "--response", "504"],
+                       cwd=PORTAL_ROOT, env=base_env, check=True, timeout=15)
+        status, _, body = http("POST", f"{PORTAL_URL}/api/m5/refunds", headers={"Idempotency-Key": f"m5-link-{RUN_ID}"}, payload={"order_no": async_order, "amount_minor": 3000})
         assert status == 200
         refund_id = body["data"]["refund_id"]
         status, _, body = http("POST", f"{PORTAL_URL}/api/m5/refunds/{refund_id}/submit")
@@ -275,6 +278,10 @@ def main() -> int:
         _, _, first_ticket = http("GET", f"{PORTAL_URL}/api/tickets/{linked_id}")
         record("async_active_stays_investigating", first_run.get("ok") and first_ticket["data"]["status"] == "investigating", {})
         _, _, final = http("POST", f"{PORTAL_URL}/api/m5/refunds/{refund_id}/query")
+        deadline = time.monotonic() + 15
+        while final["data"]["status"] in {"processing", "unknown"} and time.monotonic() < deadline:
+            time.sleep(0.5)
+            _, _, final = http("POST", f"{PORTAL_URL}/api/m5/refunds/{refund_id}/query")
         record("async_original_refund_settled", final["data"]["status"] == "succeeded", {})
         _, _, run = http("POST", f"{SUPPORT_URL}/api/m3/tickets/{linked_id}/runs", payload={"mode":"hybrid"})
         _, _, ready = http("GET", f"{PORTAL_URL}/api/tickets/{linked_id}")

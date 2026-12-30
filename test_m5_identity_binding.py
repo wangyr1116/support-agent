@@ -65,7 +65,10 @@ class IdentityBindingRegression(unittest.IsolatedAsyncioTestCase):
             lookup("query_refund_by_id", {"refund_id": "R-2"}, record("R-2", "KEY-OTHER"))
         ])
         self.assertNotIn("identifier_or_order_conflict", result["hybrid"]["reasons"])
-        self.assertFalse(result["hybrid"]["guard_triggered"])
+        # R-2 does not contradict R-1, but cannot resolve the failed R-1 lookup.
+        self.assertTrue(result["hybrid"]["guard_triggered"])
+        self.assertFalse(result["diagnosis"]["evidence_sufficient"])
+        self.assertFalse(result["diagnosis"]["replay_recommended"])
 
     async def test_bound_initial_direct_result_mismatch_blocks_fast_path(self):
         result = await self.run_workflow([], initial=record(key="KEY-OTHER"))
