@@ -1,34 +1,41 @@
-# Support Agent
+# Support Agent · 退款工单排障助手
 
-> **模拟退款故障实验** · [Portal 交付分支](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split) · [Support 交付分支](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split)
->
-> [7 个故障场景](https://github.com/wangyr1116/api-portal/blob/delivery/refund-split/docs/FAULT_SUITE.md)涵盖请求未到达渠道、受理后超时、回调确认丢失等情况。分库版通过[跨服务验收 18/18、保留数据卷重建容器后的恢复检查 11/11](https://github.com/wangyr1116/api-portal/blob/delivery/refund-split/docs/SPLIT_SANDBOX.md)。复现请将 Portal 和 Support 同时切到 `delivery/refund-split`，下文默认部署命令对应 main。
->
-> 新版异步退款工单按原单证据处理，归属冲突转人工。16 份快照均未触发 Agent，仅用于检查决策边界。
+技术支持人员在工作台打开工单后，可以核对订单、退款记录和渠道调用结果，查看相关手册及诊断依据。系统把建议回填到工单，退款的提交、查单和记账由 [API Portal](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split) 负责。
 
-面向 API 接入故障的技术支持助手。支持人员从 [API 接入门户](https://github.com/wangyr1116/api-portal) 获取工单，按固定 Workflow 或动态 MCP Agent 收集业务证据，结合 [RAG QA System](https://github.com/wangyr1116/rag-qa-system) 检索排障文档，经门户受控执行器验证修正方案，再回填结论供接入方确认。所有业务数据为本地沙箱数据。
+[分库联调版源码](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split) · [RAG 知识库](https://github.com/wangyr1116/rag-qa-system) · [工单对照实验](docs/M4_HOLDOUT_EXPERIMENT_REPORT.md) · [模型调用与重试对照](https://github.com/wangyr1116/wangyr1116/blob/main/docs/refund-retry-comparison.md)
 
-**Python 3.13+ · FastAPI · Tool Calling · MCP · Workflow · SQLite · 自动评测**
+## 如何选择排障方式
 
-## M5 最终定位：只读诊断与人工确认闭环
+- **固定流程**按工单编号提取业务标识，查询订单与退款记录，再从排障手册检索处理规则。
+- **只读 Agent** 根据已有证据选择 MCP 工具，补查退款历史或请求更多信息。工具不提供退款和修改金额的权限。
+- **混合模式**先执行固定流程，再判断是否需要补查。[分库联调版](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split)对异步退款工单单独处理。结果未知时等待门户查单，订单归属冲突时转人工。门户核实终态后，由接入方确认结案。
 
-Support Agent 在退款链路中承担**证据查询、Workflow/Agent 诊断和处理建议**，不直接执行退款、补偿或对账写操作；资金恢复由 API Portal 的原 Worker、主动查询和对账任务负责。
+## 评测结果
 
-```text
-退款超时/结果未知
-→ Portal 幂等创建异常工单
-→ Workflow 优先收集 Portal 退款、订单、任务证据并检索 RAG
-→ 冲突或未知场景升级只读 Agent/MCP
-→ Portal 查询或对账确认退款终态
-→ 再次诊断核对终态并回填，工单进入 pending_user_verification
-→ 接入方显式 confirmed 后 resolved
-```
+在 30 条合成留出工单中，固定流程和纯 Agent 各通过 28 条。11 条应当转人工的工单中，固定流程正确转交 9 条，Agent 正确转交 11 条。固定流程的中位耗时为 162 毫秒，Agent 为 10.7 秒。
 
-main 历史跨服务复跑 **13/13 通过**，其中异步异常建单、重复异常去重、证据查询、未知状态保持调查中、原退款结算、终态待确认和接入方确认共 7 项闭环检查通过；Portal 异步退款专项 **8/8**、自动化回归 **28 项通过**。
+分库版还用 [7 个故障场景生成的 16 份快照](https://github.com/wangyr1116/api-portal/blob/delivery/refund-split/docs/FAULT_SUITE.md)检查异步工单的分流。全部快照都由固定流程处理。另一次使用真实模型 API 的[四场景实验](https://github.com/wangyr1116/wangyr1116/blob/main/docs/refund-retry-comparison.md)单独比较了固定重试、纯 Agent 和混合模式。
+
+## 快速体验
+
+按[分库版 Docker Compose 指南](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split#快速部署推荐)启动三个仓库，在[支持工作台](http://127.0.0.1:18020/m3)打开工单，查看查询记录、文档引用和诊断结果。固定流程无需模型密钥，动态 Agent 需要配置 `DEEPSEEK_API_KEY`。
+
+如使用当前 main，请配套使用 [Portal main 的单库部署指南](https://github.com/wangyr1116/api-portal#快速部署推荐)。
+
+## 核心代码导航
+
+| 模块 | 实现 |
+|---|---|
+| `m3_agent.py`、`m3_mcp_server.py` | 模型多轮工具调用、MCP 只读工具 |
+| `m3_workflow_baseline.py`、`m5_hybrid.py` | 规则诊断和动态路由 |
+| `m3_service.py`、`m2_store.py` | 受控执行、回填、诊断持久化 |
+| `api.py`、`static/m3.html` | SSE 问答、工作台 |
+
+<details>
+<summary>早期版本的跨服务验收与混合诊断记录</summary>
 
 - 混合诊断设计：[`docs/M5_HYBRID_DIAGNOSIS_REPORT.md`](docs/M5_HYBRID_DIAGNOSIS_REPORT.md)
 - 跨服务 Trace 报告：[`docs/M5_CROSS_SERVICE_TRACE_REPORT.md`](docs/M5_CROSS_SERVICE_TRACE_REPORT.md)
-- 岗位 JD 与技能映射：[`docs/M5_JD_SKILL_MAPPING.md`](docs/M5_JD_SKILL_MAPPING.md)
 - Docker Compose 部署与卷恢复报告：[API Portal Docker 验收报告](https://github.com/wangyr1116/api-portal/blob/main/docs/M5_DOCKER_DEPLOYMENT_REPORT.md)
 
 本地一键跨服务验收会自行启动测试服务并使用隔离数据库：
@@ -39,25 +46,8 @@ python scripts/verify_m5_cross_service_trace.py
 
 Docker 多服务启动方式见 API Portal 的 [`compose.m5.yml`](https://github.com/wangyr1116/api-portal/blob/main/compose.m5.yml)；容器内 Support 通过 `http://portal:8010` 访问 Portal、通过 `http://rag:8000` 访问 RAG，诊断会话保存在 `support_data` 命名卷。
 
-## M5 混合诊断与跨服务追踪
 
-工作台 `/m3` 增加混合诊断选项。固定 Workflow 先收集业务证据，遇到归属冲突、候选歧义等情况才升级只读 MCP Agent，共享受控执行器。模型不可用时保守降级。M4 原始 30 题结果为两种模式各 28/30，修复后的两条失败案例仅作回归；混合模式的真实模型独立对照尚未执行。见 [M4 实验](docs/M4_HOLDOUT_EXPERIMENT_REPORT.md)、[M5 混合诊断](docs/M5_HYBRID_DIAGNOSIS_REPORT.md)。
-
-本地验收：26 项 unittest、真实 MCP 9 个工具、跨服务 Trace 6/6（Portal/RAG/Support/MCP）。`python scripts/verify_m5_cross_service_trace.py` 启动三服务，需本地 MySQL 与兄弟仓库虚拟环境。M5 异步退款已通过自动生成的关联工单接入诊断工作台，工单详情提供当前退款、订单金额、渠道调用和任务状态证据。Worker/对账负责资金恢复，诊断工具保持只读；终态由门户校验后交接入方确认。新增闭环 7/7，跨服务验收合计 13/13。
-
-
-## 快速体验
-
-推荐使用 [统一 Docker Compose 启动指南](https://github.com/wangyr1116/api-portal#快速部署推荐)，打开 [支持工作台](http://127.0.0.1:18020/m3)。选择异步退款工单并执行 Workflow 或 Hybrid，查看实时业务证据、RAG 引用及诊断记录。模型 API Key 可选，动态 Agent 需要有效密钥。
-
-## 核心代码导航
-
-| 模块 | 实现 |
-|---|---|
-| `m3_agent.py`、`m3_mcp_server.py` | 模型多轮工具调用、MCP 只读工具 |
-| `m3_workflow_baseline.py`、`m5_hybrid.py` | 规则诊断和动态路由 |
-| `m3_service.py`、`m2_store.py` | 受控执行、回填、诊断持久化 |
-| `api.py`、`static/m3.html` | SSE 问答、工作台 |
+</details>
 
 <details>
 <summary>历史版本、原始评测、独立启动及接口文档</summary>
