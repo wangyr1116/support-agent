@@ -1,5 +1,11 @@
 # Support Agent
 
+> **模拟退款故障实验** · [Portal 交付分支](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split) · [Support 交付分支](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split)
+>
+> [7 个故障场景](https://github.com/wangyr1116/api-portal/blob/delivery/refund-split/docs/FAULT_SUITE.md)涵盖请求未到达渠道、受理后超时、回调确认丢失等情况。分库版通过[跨服务验收 18/18、保留数据卷重建容器后的恢复检查 11/11](https://github.com/wangyr1116/api-portal/blob/delivery/refund-split/docs/SPLIT_SANDBOX.md)。复现请将 Portal 和 Support 同时切到 `delivery/refund-split`，下文默认部署命令对应 main。
+>
+> 新版异步退款工单按原单证据处理，归属冲突转人工。16 份快照均未触发 Agent，仅用于检查决策边界。
+
 面向 API 接入故障的技术支持助手。支持人员从 [API 接入门户](https://github.com/wangyr1116/api-portal) 获取工单，按固定 Workflow 或动态 MCP Agent 收集业务证据，结合 [RAG QA System](https://github.com/wangyr1116/rag-qa-system) 检索排障文档，经门户受控执行器验证修正方案，再回填结论供接入方确认。所有业务数据为本地沙箱数据。
 
 **Python 3.13+ · FastAPI · Tool Calling · MCP · Workflow · SQLite · 自动评测**
@@ -18,7 +24,7 @@ Support Agent 在退款链路中承担**证据查询、Workflow/Agent 诊断和�
 → 接入方显式 confirmed 后 resolved
 ```
 
-最新跨服务复跑 **13/13 通过**，其中异步异常建单、重复异常去重、证据查询、未知状态保持调查中、原退款结算、终态待确认和接入方确认共 7 项闭环检查通过；Portal 异步退款专项 **8/8**、自动化回归 **28 项通过**。
+main 历史跨服务复跑 **13/13 通过**，其中异步异常建单、重复异常去重、证据查询、未知状态保持调查中、原退款结算、终态待确认和接入方确认共 7 项闭环检查通过；Portal 异步退款专项 **8/8**、自动化回归 **28 项通过**。
 
 - 混合诊断设计：[`docs/M5_HYBRID_DIAGNOSIS_REPORT.md`](docs/M5_HYBRID_DIAGNOSIS_REPORT.md)
 - 跨服务 Trace 报告：[`docs/M5_CROSS_SERVICE_TRACE_REPORT.md`](docs/M5_CROSS_SERVICE_TRACE_REPORT.md)
