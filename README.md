@@ -12,13 +12,15 @@ Support Agent 在退款链路中承担**证据查询、Workflow/Agent 诊断和�
 退款超时/结果未知
 → Portal 幂等创建异常工单
 → Workflow 优先收集 Portal 退款、订单、任务证据并检索 RAG
-→ 冲突或未知场景升级只读 Agent/MCP
+→ 异步退款专用路径按原单证据判断，缺失或冲突转人工，结果未知保留预占并等待查单
 → Portal 查询或对账确认退款终态
 → 再次诊断核对终态并回填，工单进入 pending_user_verification
 → 接入方显式 confirmed 后 resolved
 ```
 
-最新跨服务复跑 **13/13 通过**，其中异步异常建单、重复异常去重、证据查询、未知状态保持调查中、原退款结算、终态待确认和接入方确认共 7 项闭环检查通过；Portal 异步退款专项 **8/8**、自动化回归 **28 项通过**。
+[故障回放评分脚本](scripts/eval_fault_suite.py) 先用 diagnose 读取工单，再用 score 单独核对真值。与 Portal 的 scripts/run_fault_suite.py 配套。7 个异步场景生成 16 份快照，Workflow 和 Hybrid 各通过 16 项决策检查，均未升级到 Agent。普通工单仍可通过只读工具补查。这组实验未衡量模型收益。
+
+历史跨服务复跑 **13/13 通过**，其中异步异常建单、重复异常去重、证据查询、未知状态保持调查中、原退款结算、终态待确认和接入方确认共 7 项闭环检查通过；Portal 异步退款专项 **8/8**、自动化回归 **28 项通过**。
 
 - 混合诊断设计：[`docs/M5_HYBRID_DIAGNOSIS_REPORT.md`](docs/M5_HYBRID_DIAGNOSIS_REPORT.md)
 - 跨服务 Trace 报告：[`docs/M5_CROSS_SERVICE_TRACE_REPORT.md`](docs/M5_CROSS_SERVICE_TRACE_REPORT.md)
