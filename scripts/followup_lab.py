@@ -1,0 +1,209 @@
+import os
+import secrets
+import socket
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import pymysql
+import uvicorn
+
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "api-portal"))
+exe = Path(shutil.which("mysqld.exe") or "mysqld.exe").resolve()
+
+
+def port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def main():
+    if "--demo" not in sys.argv and "--chain" not in sys.argv:
+        raise SystemExit("Use --demo")
+    ark_key = os.environ.pop("ARK_API_KEY", None)
+    with tempfile.TemporaryDirectory() as tmp:
+        dbport = port()
+        base = [
+            str(exe),
+            "--no-defaults",
+            f"--basedir={exe.parent.parent}",
+            f"--datadir={tmp}/data",
+            "--console",
+        ]
+        opts = dict(cwd=tmp, creationflags=sp.CREATE_NO_WINDOW)
+        sp.run(base + ["--initialize-insecure"], check=True, **opts)
+        proc = sp.Popen(
+            base
+            + [
+                "--bind-address=127.0.0.1",
+                "--mysqlx=OFF",
+                "--skip-log-bin",
+                f"--port={dbport}",
+                "--innodb-lock-wait-timeout=50",
+            ],
+            **opts,
+        )
+        db = server = None
+        try:
+            for i in range(100):
+                if proc.poll() is not None:
+                    raise RuntimeError()
+                try:
+                    conn = pymysql.connect(
+                        host="127.0.0.1", user="root", port=dbport, autocommit=True
+                    )
+                    break
+                except pymysql.Error:
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("MySQL startup timeout")
+            c = conn.cursor()
+
+            def read(sql, params=None):
+                c.execute(sql, params)
+                return c.fetchall()
+
+            if not (
+                Path(read("SELECT @@datadir")[0][0]).resolve()
+                == Path(tmp, "data").resolve()
+            ):
+                raise RuntimeError("wrong MySQL instance")
+            db = conn
+            pw = secrets.token_hex(16)
+            c.execute("ALTER USER USER() IDENTIFIED BY %s", (pw,))
+            c.execute("CREATE DATABASE lock_demo")
+            c.execute("USE lock_demo")
+            os.environ.update(
+                DB_NAME="lock_demo",
+                DB_USER="root",
+                DB_HOST="127.0.0.1",
+                DB_PORT=str(dbport),
+                DB_PASSWORD=pw,
+                M5_WEBHOOK_SECRET=secrets.token_hex(32),
+            )
+            from app import db as storage
+            from app import m5_async_refunds as m
+            from app import refunds
+            from app.m5_jobs import init_job_schema
+            from app.main import app
+
+            storage.init_db()
+            m.init_m5_schema("both")
+            init_job_schema()
+            if "--demo" in sys.argv:
+                from demo_timeline import install
+
+                install(app, m)
+            os.environ["NO_PROXY"] = "127.0.0.1,localhost"
+            p = port()
+            server = uvicorn.Server(
+                uvicorn.Config(
+                    app, host="127.0.0.1", port=p, lifespan="off", log_level="warning"
+                )
+            )
+            t = threading.Thread(target=server.run, daemon=True)
+            t.start()
+            while not server.started and t.is_alive():
+                time.sleep(0.02)
+            if not server.started:
+                raise RuntimeError("portal unavailable")
+            from isolated_refund import exercise
+
+            if "--chain" in sys.argv:
+                import json
+
+                mode = sys.argv[sys.argv.index("--chain") + 1]
+                print("RESULT " + json.dumps(exercise(mode, f"http://127.0.0.1:{p}")))
+                return
+            exercise(
+                "waiting"
+                if "--demo" in sys.argv and "--waiting" in sys.argv
+                else "original",
+                f"http://127.0.0.1:{p}",
+            )
+
+            tid = read(
+                "SELECT ticket_id FROM tickets WHERE ticket_kind='async_refund'"
+            )[0][0]
+            order = "ORDER-FOLLOW"
+            c.execute(
+                "INSERT INTO sandbox_orders(order_no,status,total_amount_minor) VALUES(%s,'paid',10000)",
+                (order,),
+            )
+
+            def seed(n):
+                return refunds.create_refund(
+                    order_no=order,
+                    amount_minor=3000,
+                    currency="CNY",
+                    idempotency_key="followup-test-" + str(n),
+                )[0]["refund_id"]
+
+            seed(1)
+            seed(2)
+            agent = Path(__file__).resolve().parents[1]
+            env = dict(
+                os.environ,
+                PORTAL_BASE_URL=f"http://127.0.0.1:{p}",
+                M2_DB_PATH=str(Path(tmp) / "turns.db"),
+            )
+            for k in list(env):
+                if k.startswith("DB_") or "KEY" in k or "SECRET" in k:
+                    env.pop(k)
+            env.pop("LAB_PLANNER", None)
+            env.pop("FOLLOWUP_LIVE", None)
+            env.update(LAB_AUDIT="1")
+            if "--run" in sys.argv and "--public-data" in sys.argv:
+                if not ark_key:
+                    raise RuntimeError("Missing ARK_API_KEY")
+                env.update(LAB_PLANNER="ark", ARK_API_KEY=ark_key, FOLLOWUP_LIVE="1")
+            if "--demo" in sys.argv:
+                from app.tickets import create_user_report
+
+                create_user_report(
+                    "同一订单申请了两次退款，想核对其中一笔的进度。", order_no=order
+                )
+                from verify_channel_delivery import serve
+
+                # Keep the same sandbox channel data available, withholding webhook delivery.
+                with serve(m.channel_app) as channel:
+                    m.CHANNEL_BASE_URL = channel
+                    m.settle_channel_batch(0)
+                    env["LAB_QUERY_TICKET"] = tid
+                    sp.run(
+                        [
+                            sys.executable,
+                            "-B",
+                            "-X",
+                            "utf8",
+                            "scripts/followup_demo.py",
+                        ],
+                        cwd=agent,
+                        env=env,
+                        check=True,
+                    )
+                return
+        finally:
+            if server:
+                server.should_exit = True
+                t.join(3)
+            if db:
+                try:
+                    c.execute("SHUTDOWN")
+                except pymysql.Error:
+                    pass
+            try:
+                proc.wait(8)
+            except sp.TimeoutExpired:
+                proc.terminate()
+                proc.wait()
+
+
+if __name__ == "__main__":
+    main()

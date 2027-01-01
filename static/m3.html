@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>M3 模糊工单诊断对照</title>
+  <title>退款工单工作台</title>
   <style>
     :root { --primary:#207379; --bg:#f6f8f9; --line:#dfe7e8; --text:#1f2d2f; --muted:#66777a; }
     * { box-sizing: border-box; }
@@ -34,17 +34,117 @@
     .badge { display:inline-block; border-radius:999px; padding:2px 8px; background:#e8f1f1; color:var(--primary); font-weight:700; }
     .error { color:#b42318; }
     .muted { color:var(--muted); }
+      main{grid-template-columns:minmax(0,340px) minmax(0,1fr);max-width:1320px;margin:auto}
+    section,.row>*{min-width:0} .card{overflow-wrap:anywhere}
+    .ticket{color:var(--text);font-weight:400} .ticket b{font:12px monospace}
+    .ticket small{font-size:13px;margin-top:5px} .ticket.active{background:#f4fbfa}
+    .ticket:hover,.pick:hover{border-color:var(--primary)}
+    #follow{padding:22px} #follow h2{font-size:18px;margin:0}
+    #followHead{justify-content:space-between} #context{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:14px}
+    #dialog{max-height:360px;overflow:auto} .bubble{width:fit-content;max-width:93%;background:#f1f5f6;padding:11px 15px;border-radius:3px 12px 12px;margin:8px 0}
+    .mine{margin-left:auto;background:#d8efea;border-radius:12px 3px 12px 12px}
+    #controls{display:grid;gap:9px;margin-top:12px}
+    .pick{display:flex;align-items:center;gap:12px;color:#165a5e;background:#fff;border:1px solid #c5dddb;text-align:left}
+    .pick code{font-size:13px;min-width:0} .pick span{flex-shrink:0}
+    #controls input{flex:1;min-width:130px} #followNote{color:#536c70;font-size:13px}
+    #mode{width:auto} #follow button{min-height:40px}
+    @media(max-width:800px){main{grid-template-columns:minmax(0,1fr);padding:12px;gap:0}header{padding:12px}#follow{padding:14px}.metrics{grid-template-columns:repeat(2,1fr)}#ticketList{max-height:210px;overflow:auto}.card{overflow:auto} .pick code{font-size:11px}}
+    .desk{display:grid;gap:12px}.desk h3{font-size:14px;margin:0}.facts{background:#f0f7f6;padding:12px 15px;border-radius:9px;overflow-wrap:anywhere}
+    .desk p{margin:4px 0}.desk .warn{border-left:3px solid #cb8d35;background:#fff8eb;padding:10px 13px}
+    .desk label{margin:0}.desk textarea{min-height:96px}.desk select{width:auto;max-width:100%}
+    .desk .step{border-top:1px solid var(--line);padding-top:10px}
+  body:has(main.lab) header{padding:12px 22px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+    main.lab{max-width:1680px;padding:16px;gap:16px;align-items:start;grid-template-columns:minmax(218px,21fr) minmax(0,49fr) minmax(286px,30fr)}
+    .lab .ticket b{display:none}.lab .ticket small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+    .lab .ticket{padding:12px;margin:4px 0}.lab .ticket.active{border-left:4px solid var(--primary)}
+    .lab .card{padding:18px}.lab #follow{padding:20px}.lab .step h3,.lab .desk label{font-size:15px}
+    #proof{min-width:0;overflow-wrap:anywhere}#proof h3{margin:14px 0 6px;font-size:14px}
+    #proof summary{cursor:pointer;color:#366168;font-size:13px}
+    #proof .record{border-top:1px solid var(--line);padding:10px 0}
+    .statusline{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+    .amber{color:#945400;background:#fff4df}.lab .muted{font-size:13px}
+    .lab .step form:has(#challenge){margin-top:14px}
+    .lab .checks .record{margin:10px 0;padding:10px 12px;border-left:3px solid #68aaa5;background:#f6faf9;overflow-wrap:anywhere}
+    .lab .checks details{padding:4px 0;overflow-wrap:anywhere}
+    .syncAction{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:grid;justify-items:start;gap:5px}
+    .lab .checks p{margin:6px 0}
+    .lab .history>div{padding:10px 12px;background:#f4f8f8;border-radius:8px;margin-top:8px}
+    .lab .history{max-height:245px;overflow:auto}.lab .history:empty{display:none}
+    .lab #follow .secondary{font-size:13px;padding:6px 10px;min-height:34px}
+    .lab .step{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}
+    .lab textarea{min-height:104px}.lab .pick code{overflow-wrap:anywhere}
+    @media(min-width:1001px){.lab>section:first-child,#proof{position:sticky;top:12px;max-height:calc(100vh - 28px);overflow:auto}}
+    @media(max-width:1000px){main.lab{grid-template-columns:minmax(0,1fr) minmax(270px,38%)}.lab>section:first-child{grid-column:1/-1}.lab #ticketList{display:flex;overflow:auto;gap:8px}.lab .ticket{flex:0 0 225px}.lab .card{margin-bottom:0}}
+    @media(max-width:720px){main.lab{grid-template-columns:minmax(0,1fr);padding:10px;gap:10px}body:has(main.lab) header{gap:0}.lab #follow{padding:14px}.lab #proof{grid-row:3}.lab #ticketList{max-height:108px}}
+    .evidenceNav{display:flex;border-bottom:1px solid var(--line);margin:10px 0}
+    #proof .evidenceNav button{background:none;color:#536568;padding:9px 1px;flex:1;font-size:13px;border-radius:0;border-bottom:2px solid transparent}
+    #proof .evidenceNav [aria-pressed=true]{border-color:#087973;color:#086960;font-weight:700}
+    #proof .evidenceNav button:hover{background:#edf7f6}
+    #proof #journey{border:0;margin:0;padding:0}
+    #proof #journey h3{margin:0}
+    #proof .record pre{white-space:pre-wrap;overflow-wrap:anywhere}
+    .lab .history button.source{background:transparent;color:#096b6b;font-size:13px;padding:3px 0;text-decoration:underline;text-underline-offset:3px}
+    #inspectionResult{font-size:13px;line-height:1.7;margin:8px 0}
+    #proof h2{margin:0}
+    #proof .record{padding:8px 0}
+    .lab .desk{gap:14px}.lab .desk .outcome{padding:16px;background:#eef8f5;border-radius:10px}
+    .lab .desk .outcome.wait{background:#fff7e9}.lab .outcome h3{font-size:21px;line-height:1.45;margin-bottom:6px}
+    .lab .outcome p{margin:6px 0}
+    .lab summary{cursor:pointer;color:#27666a}.lab .history p{margin:8px 0;line-height:1.75}
+    .lab #inspectionResult .facts{font-size:14px;background:#f5f8f8}
+    .lab .desk input{font-size:13px}.lab #controls{margin-top:0}.lab #draft{margin:8px 0}
+    .lab #proof .record{font-size:13px}.lab .desk .row{gap:7px}
+    .lab .desk .step{margin:0}.lab .desk .step h3{margin-bottom:6px}
+    @media(min-width:721px){.lab .jump{display:none}}
+    #journey{margin:16px 0 6px;border-top:1px solid var(--line);padding-top:10px}
+    #journey h3{margin:0}#journey p{margin:5px 0 10px}#journey ol{list-style:none;padding:0;margin:0}
+    #journey li{position:relative;margin-left:5px;border-left:2px solid #dbe8e6;padding:0 0 13px 16px;font-size:13px}
+    #journey li:last-child{border-color:transparent}
+    #journey li:before{content:"";position:absolute;background:#27817c;left:-6px;top:5px;width:10px;height:10px;border-radius:50%}
+    #journey li.problem:before{background:#c47e1e}
+    #journey time{font:12px Consolas,monospace;color:#52686a}
+    #journey .problem b{color:#975610}#journey code{display:block;margin:3px 0;color:#395e61}
+    #journey button{padding:5px 8px;font-size:12px}
+    #journey .merchantLog{margin:6px 0;background:#f1f7f6;padding:6px 9px;border-radius:6px}
+    #journey .merchantLog summary{font-weight:600}
+    #followHead .badge{margin-right:auto}
+    .caseFooter{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:13px}
+    .caseFooter .row{gap:8px}
+    .caseFooter small{display:block;color:#52686a;font-size:13px;margin-bottom:8px}
+    .lab .desk .replayBox{padding:12px 14px;background:#f3f8f9;border:1px solid #dce9eb;border-radius:9px}
+    .replayBox .hint{padding:8px 0;line-height:1.6}
+    .replayBox .hint:empty{display:none}
+    .lab .desk .replayBox select{background:white}
+    .lab .desk .outcome .row{margin:10px 0 4px}
+    .replayBox{border-top:1px solid #d8e3e3;margin-top:10px;padding-top:9px;font-size:13px}
+    .replayBox summary{cursor:pointer;color:#12676c;font-weight:600}
+    .replayBox .row{gap:8px}.replayBox select{min-width:0;width:100%;white-space:normal}
+    .replayBox [role=status]:not(:empty){background:white;padding:10px;border-radius:6px;margin-top:8px}
+    .solutions{border-top:1px solid var(--line);padding-top:14px;margin-top:10px}
+    .solutions h3{font-size:15px;margin:0 0 8px}
+    .solution{padding:11px 12px;border:1px solid #dbe7e8;border-radius:9px;margin:8px 0;font-size:13px}
+    .solution p{margin:5px 0 8px;color:#52686a}
+    .solution .statusline small{color:#52686a}
+    .solution[data-kind=sync] small{color:#8a5410}
+    .solutions .replayBox{margin-top:8px}
+    .solutions summary{cursor:pointer;color:#12676c;font-weight:600;font-size:13px}
+    .solutions .row{gap:6px}
+    .lab .desk .solutions .replayBox{margin-top:8px}
   </style>
 </head>
 <body>
 <header>
-  <h1>M3 模糊工单 · Workflow / Agent 对照</h1>
-  <p>只读证据查询由同一组 MCP 风格工具提供；退款复测仍走门户白名单受控执行器。</p>
+  <h1>退款工单工作台</h1>
+  <p>选择工单，核对原退款进度。续查只读取门户记录，不发起退款或复测。</p>
 </header>
 <main>
   <section>
     <div class="card">
-      <h2>新建模糊工单</h2>
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">工单列表</h2><button class="secondary" onclick="loadTickets()">刷新</button></div>
+      <div id="ticketList" class="muted">加载中…</div>
+    </div>
+    <details class="card">
+      <summary style="cursor:pointer;font-weight:bold">新建工单</summary>
       <label>自然语言问题</label>
       <textarea id="description" placeholder="例如：退款接口超时，不确定是否成功，只有订单号 ORDER-PAID-001。"></textarea>
       <label>订单号（可选）</label>
@@ -55,18 +155,19 @@
       <input id="idemKey" placeholder="idem-..." />
       <div class="row" style="margin-top:12px">
         <button id="createBtn" onclick="createTicket()">保存工单</button>
-        <button class="secondary" onclick="loadTickets()">刷新列表</button>
+
       </div>
       <p id="createMsg" class="muted"></p>
-    </div>
-    <div class="card">
-      <h2>工单列表</h2>
-      <div id="ticketList" class="muted">加载中…</div>
-    </div>
+    </details>
   </section>
-
   <section>
-    <div class="card">
+    <div class="card" id="follow">
+      <div class="row" id="followHead"><h2>退款续查</h2><span class="badge">只读</span></div>
+      <div id="context">请选择工单</div>
+      <div id="dialog" role="log" aria-live="polite"></div>
+      <div id="controls"></div><div id="followNote" role="status"></div>
+    </div>
+    <div class="card" id="runPanel">
       <div class="row" style="justify-content:space-between">
         <h2 style="margin:0">诊断运行</h2>
         <div class="row">
@@ -106,9 +207,16 @@
       </div>
     </div>
   </section>
-</main>
+<aside id="proof" hidden></aside></main>
 
 <script>
+if((location.host==='127.0.0.1:18746')){
+  document.querySelector('main').className='lab';
+  document.getElementById('proof').hidden=false;
+  document.querySelector('details').hidden=true;
+  document.getElementById('runPanel').hidden=true;
+  document.querySelector('header p').textContent='沙箱演练 · 仅使用合成数据，回复需人工确认。';
+}
 let currentTicket = new URLSearchParams(location.search).get('ticket');
 let tickets = [];
 let draftSubmissionKey = crypto.randomUUID();
@@ -129,22 +237,29 @@ async function api(url, options) {
 }
 async function loadTickets() {
   try {
-    tickets = await api('/api/m3/tickets');
+    const base=await api('/api/m3/tickets');
+    if((location.host==='127.0.0.1:18746')){
+      document.title=document.querySelector('header h1').textContent='技术支持工作台';
+      base.push(...await api('/api/m3/examples'));
+    }
+    tickets=base;
     document.getElementById('ticketList').innerHTML = tickets.length ? tickets.map(t => `
       <button class="ticket ${currentTicket===t.ticket_id?'active':''}" onclick="selectTicket('${t.ticket_id}')">
-        <span class="badge">${esc(t.ticket_kind || 'failure')}</span>
-        <b>${esc(t.ticket_id)}</b> · ${esc(t.status)}
-        <small>${esc(t.description)}</small>
+        <span class="badge">${esc(({user_api:'用户接口',async_refund:'异步退款异常',user_report:'主动报障'})[t.ticket_kind] || '失败记录')}</span>
+        <b>${esc(t.ticket_id)}</b>
+        <small>${esc(t.ticket_kind==="async_refund"&&t.description?.includes("GATEWAY_TIMEOUT")?"提交退款时超时，需核实结果":t.description)}</small>
       </button>`).join('') : '<span class="muted">暂无工单</span>';
   } catch (e) { document.getElementById('ticketList').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
 }
 async function selectTicket(id) {
   currentTicket = id;
   const version = ++selectionVersion;
+  openFollow(id);
   history.replaceState(null, '', '?ticket=' + encodeURIComponent(id));
   document.getElementById('result').style.display = 'none';
   const t = tickets.find(x => x.ticket_id === id);
   document.getElementById('selectedTicket').innerHTML = `<b>${esc(id)}</b><br>${esc(t?.description || '')}`;
+  if(t?.ticket_kind==='user_api'){await loadTickets();return}
   try {
     const runs = await api(`/api/m3/tickets/${encodeURIComponent(id)}/runs`);
     if (version === selectionVersion && runs.length) renderRun(runs[runs.length - 1]);
@@ -168,7 +283,7 @@ async function createTicket() {
     document.getElementById('createMsg').innerHTML = `已创建：${esc(t.ticket_id)}`;
     draftSubmissionKey = crypto.randomUUID();
     for (const id of ['description','orderNo','refundId','idemKey']) document.getElementById(id).value = '';
-    currentTicket = t.ticket_id;
+    document.querySelector("details").open=false;
     await loadTickets();
     selectTicket(t.ticket_id);
   } catch(e) { document.getElementById('createMsg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
@@ -220,7 +335,725 @@ async function runDiagnosis() {
     document.getElementById('runMsg').innerHTML = `<span class="error">${esc(e.message)}</span>`;
   } finally { btn.disabled = false; }
 }
-loadTickets().then(() => { if (currentTicket) selectTicket(currentTicket); });
+const el=id=>document.getElementById(id);
+const sessions=new Map();
+function openFollow(id){
+  if(!sessions.has(id)) sessions.set(id,{id,log:[]});
+  const s=sessions.get(id);
+  draw(s);
+  if(!el('proof').hidden&&!s.reply&&!s.busy&&!s.error&&tickets.find(t=>t.ticket_id===id)?.ticket_kind==='async_refund')sendFollow(s,{},'查询退款进度');
+}
+function mountMenu(menu){
+  const host=el('controls').querySelector('.desk')||el('controls');
+  host.append(menu);
+}
+function operationMenu(s,group=document.createElement('div')){
+  const ops=document.createElement('footer');
+  ops.className='caseFooter';
+  group.className='row';
+  ops.append(group);
+  const add=(label,fn)=>{
+    const btn=document.createElement('button');
+    btn.className='secondary';btn.textContent=label;btn.onclick=fn;group.append(btn);
+  };
+  const copy=async text=>{
+    try{await navigator.clipboard.writeText(text);el('followNote').textContent='已复制。'}
+    catch{el('followNote').textContent=text}
+  };
+  add('复制工单号',()=>copy(s.id));
+  const r=s.reply;
+  if(r?.actions?.includes('copy_handoff'))add('复制复核摘要',()=>copy('工单 '+s.id+' · '+r.message));
+  if(r?.actions?.includes('restart'))add('重新核对退款',()=>sendFollow(s,{},'重新核对退款'));
+  return ops;
+}
+function solutions(s,r,path){
+  const block=document.createElement('section');block.className='solutions';
+  block.innerHTML='<h3>建议处理方案</h3>';
+  for(const item of r.operations){
+    if(item.executor==='replay'){
+      const replay=replayPanel(s,r,path,item.note);
+      replay.querySelector('#simulate').textContent=item.button;
+      replay.dataset.action=item.id;block.append(replay);continue;
+    }
+    const card=document.createElement('div');card.className='solution';card.dataset.kind=item.executor;
+    const label={read_only:'只读',updates_original:'会更新原单',draft_only:'仅生成草稿'}[item.risk];
+    card.innerHTML='<div class="statusline"><b>'+esc(item.title)+'</b><small>'+esc(label)+'</small></div><p>'+esc(item.note)+'</p><button class="secondary">'+esc(item.button)+'</button>';
+    const btn=card.querySelector('button');
+    if(item.executor==='view'){
+      btn.onclick=()=>{
+        const tab=Array.from(el('proof').querySelectorAll('[data-view]')).find(t=>t.dataset.view===item.target);
+        if(!tab||tab.disabled){el('followNote').textContent='记录尚未就绪，请稍后再查。';return}
+        tab.click();el('proof').scrollTop=0;tab.scrollIntoView({block:'nearest'});tab.focus({preventScroll:true});
+      };
+    }else if(item.executor==='focus'){
+      btn.onclick=()=>{const field=item.target==='draft'?el('draft'):el('controls').querySelector('.pick');if(field){field.tabIndex=0;field.focus();field.scrollIntoView({block:'nearest'})}};
+    }else if(item.executor==='draft'){
+      btn.onclick=()=>{
+        const draft=el('draft');
+        if(!draft){el('followNote').textContent=item.draft;return;}
+        if((draft.dataset.edited==='1'||s.edited)&&!confirm('替换已编辑的回复草稿？'))return;
+        draft.value=item.draft;draft.dispatchEvent(new Event('input'));draft.dataset.edited='0';s.edited=false;draft.focus();draft.scrollIntoView({block:'nearest'});
+      };
+    }else if(item.executor==='sync'){
+      btn.dataset.sync='1';btn.disabled=!!s.checking;
+      btn.onclick=async()=>{
+        if(s.checking||s.probing||s.busy||s.running||s.reply?.turn!==r.turn)return;
+        if(!confirm('向渠道查询退款尾号 '+r.evidence.refund_id.slice(-6)+'？商家将按结果更新原单状态及预占金额。'))return;
+        s.checking=true;
+        el('proof').querySelectorAll('button').forEach(b=>b.disabled=true);
+        el('controls').querySelectorAll('button').forEach(b=>b.disabled=true);
+        card.querySelector('p').textContent='正在向渠道查询原单…';
+        let label='已发起查单，重新核对商家记录';
+        try{
+          const response=await fetch('/api/m3/tickets/'+encodeURIComponent(s.id)+'/check-channel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:r.turn,confirmed:true})});
+          if(!response.ok)label=response.status===429?'已限制重复查单，请至少间隔一分钟':'查单未核实，请检查门户记录';
+        }catch{label='连接中断，不能确定查单结果'}
+        s.checking=false;
+        await sendFollow(s,{action:'refresh'},label);
+      };
+    }else continue;
+    card.dataset.action=item.id;block.append(card);
+  }
+  block.updateOrder=()=>{
+    const order=s.suggestion?.order;
+    const items=Array.from(block.querySelectorAll('[data-action]'));
+    const ranked=order?.length===items.length&&items.every(i=>order.includes(i.dataset.action));
+    block.querySelector('h3').textContent=ranked?'建议处理方案 · 豆包建议顺序':'建议处理方案';
+    for(const key of ranked?order:r.operations.map(o=>o.id)){
+      const row=items.find(i=>i.dataset.action===key);if(row)block.append(row);
+    }
+  };
+  block.updateOrder();
+  return block;
+}
+document.addEventListener('input',e=>{if(e.target.id==='draft'&&e.isTrusted){e.target.dataset.edited='1';const s=sessions.get(currentTicket);if(s)s.edited=true}});
+function replayPanel(s,r,path,description){
+  const panel=document.createElement('details');
+  panel.className='replayBox';
+  const plans=Object.entries(r.plans);
+  panel.open=!!s.chain||!!s.running||!!s.suggestion;
+  const meta=plans[0][1];
+  panel.innerHTML='<summary>'+esc(meta.target?'沙箱复测 · '+meta.target:'沙箱复测')+'</summary><p class="muted">'+esc(meta.source?meta.source+'。'+description:description)+'</p><div class="hint" aria-live="polite"></div><div class="row"><select aria-label="复测方案"></select><button id="simulate">运行沙箱复测</button></div><div role="status"></div>';
+  const select=panel.querySelector('select'),btn=panel.querySelector('button'),out=panel.querySelector('[role=status]');
+  for(const [id,entry] of plans)select.add(new Option(entry.label||entry,id));
+  if(plans.length===1){
+    select.hidden=true;
+    const question=document.createElement('p');question.textContent=select.options[0].text;select.before(question);
+  }
+  if(Object.hasOwn(r.plans,s.scenario))select.value=s.scenario;
+  panel.updateSuggestion=()=>{
+    const hint=panel.querySelector('.hint');hint.replaceChildren();
+    const rec=s.suggestion;
+    if(!rec||!Object.hasOwn(r.plans,rec.mode)){
+      if(s.hasInvestigation&&plans.length>1)hint.textContent='本轮没有可用推荐，可自行选择复测方案。';
+      return;
+    }
+    const entry=r.plans[rec.mode];
+    const title=document.createElement('b');title.textContent=rec.by==='model'?(select.value!==rec.mode&&s.scenario?'豆包建议 · '+entry.label:'豆包建议优先验证此项'):'规则匹配';
+    hint.append(title,document.createElement('br'),entry.reason);
+    panel.open=true;
+    if(!s.scenario&&!s.running&&!s.chain)select.value=rec.mode;
+    if(select.value!==rec.mode){
+      const use=document.createElement('button');use.className='secondary';use.textContent='选用推荐方案';use.disabled=!!s.running;
+      use.onclick=()=>{select.value=rec.mode;select.onchange()};hint.append(document.createElement('br'),use);
+    }
+  };
+  function show(){
+    panel.updateSuggestion();
+    btn.disabled=select.disabled=!!s.running||!!s.probing||!!s.checking||!!s.busy;
+    if(s.running){out.textContent='正在运行隔离测试…';return}
+    const run=s.chain;
+    if(!run||run.mode!==select.value){out.textContent='';return}
+    out.className='facts';
+    out.innerHTML='<b>测试通过</b><p>'+esc(r.plans[run.mode]?.label||r.plans[run.mode])+'</p><ol>'+run.steps.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>';
+    if(run.order)out.append('测试单 '+run.order+' · 预占 '+(run.reserved/100).toFixed(2)+' 元 · 已退款 '+(run.settled/100).toFixed(2)+' 元。原单结果请单独核实。');
+  }
+  select.onchange=()=>{s.scenario=select.value;show()};
+  btn.onclick=async()=>{
+    if(s.running||s.probing||s.checking||s.busy)return;
+    el('controls').querySelectorAll('[data-do],[data-sync],#deep,#challenge,form button').forEach(b=>b.disabled=true);
+    s.running=true;s.scenario=select.value;s.chain=null;show();
+    try{
+      const d=await api('/api/m3/tickets/'+encodeURIComponent(s.id)+path,{method:'POST',body:JSON.stringify({turn:r.turn,scenario:s.scenario})});
+      if(!r.turn||s.reply?.turn===r.turn)s.chain=d.run;
+    }catch{out.textContent='复测未完成，请刷新工单并核对记录。'}
+    finally{s.running=false;if(out.isConnected)el('controls').querySelectorAll('[data-do],[data-sync],#deep,#challenge,form button').forEach(b=>b.disabled=false);btn.disabled=select.disabled=false;if(s.chain)show();if(!out.isConnected&&currentTicket===s.id&&!s.busy)draw(s)}
+  };
+  show();return panel;
+}
+function drawApi(s,t){
+  el('dialog').hidden=true;el('context').hidden=true;el('followNote').textContent='';
+  el('followHead').querySelector('h2').textContent='创建用户';
+  el('followHead').querySelector('.badge').textContent=t.request_id;
+  el('proof').innerHTML='<div class="card"><h2>核对记录</h2><h3>请求字段</h3>'+esc(t.fields.join('、')||'未提供字段')+'<h3>接口响应 · HTTP '+esc(t.status_code||422)+'</h3><code>'+esc(t.detail)+'</code>'+(t.status_code===422?'<h3>接口要求</h3>email 必填，值须符合邮箱格式。':'')+'</div>';
+  const desk=document.createElement('div');desk.className='desk';el('controls').replaceChildren(desk);
+  desk.innerHTML='<div class="outcome wait"><h3>'+esc(t.description)+'</h3><p>'+esc(t.advice)+'</p></div><div class="step"><h3>核对接口记录</h3><div role="log"></div><form class="row"><input maxlength="120" required placeholder="为什么返回 422？能复测吗？"><button>询问豆包</button></form><small class="muted">豆包选择核对项，程序根据请求记录回答。请只输入合成数据。</small></div>';
+  for(const [who,text] of s.log){
+    const line=document.createElement('p');line.textContent=(who?'你 · ':'核对结果 · ')+text;desk.querySelector('[role=log]').append(line);
+  }
+  const form=desk.querySelector('form');
+  form.querySelector('button').disabled=!!s.busy;
+  form.onsubmit=async e=>{
+    e.preventDefault();const question=form.querySelector('input').value.trim();if(!question||s.busy)return;
+    s.busy=true;s.log.push(['mine',question]);draw(s);
+    try{const d=await api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/api-check',{method:'POST',body:JSON.stringify({question})});s.log.push(['',d.answer])}
+    catch{s.log.push(['','未能读取记录，请稍后再试。'])}
+    finally{s.busy=false;draw(s)}
+  };
+  if(t.operations)desk.append(solutions(s,t,'/api-check'));
+  else if(Object.keys(t.plans).length)desk.querySelector('.outcome').append(replayPanel(s,t,'/api-check','在本地测试接口对比修改前后的响应，不创建用户。'));
+  else{const note=document.createElement('p');note.textContent='暂不能复测 · 缺少邮箱值，请联系接入方补充。';desk.querySelector('.outcome').append(note)}
+  const reply=document.createElement('div');reply.className='step';reply.innerHTML='<label for="draft">给接入方的回复</label><textarea id="draft"></textarea><button class="secondary">复制回复</button>';desk.append(reply);
+  const draft=el('draft');draft.value=s.draft??(t.operations?'您好，创建用户时接口返回了 HTTP '+t.status_code+'。'+(t.plans.rename_email?t.advice:''):t.advice);draft.oninput=()=>s.draft=draft.value;
+  mountMenu(operationMenu(s));
+  reply.querySelector('button').onclick=async()=>{try{await navigator.clipboard.writeText(draft.value);el('followNote').textContent='已复制。'}catch{draft.select()}};
+}
+function draw(s){
+  if(currentTicket!==s.id)return;
+
+  const t=tickets.find(x=>x.ticket_id===s.id);
+  if(t?.ticket_kind==='user_api')return drawApi(s,t);
+  el('dialog').hidden=false;el('context').hidden=false;
+  el('followHead').querySelector('h2').textContent='退款续查';
+  el('context').textContent=t?.description || s.id;
+  const chat=el('dialog'), box=el('controls'), r=s.reply;
+  chat.replaceChildren();box.replaceChildren();
+  el('followHead').querySelector('.badge').textContent='只读';
+  if(!el('proof').hidden){
+    const ev=r?.evidence||{};
+    el('proof').innerHTML='<div class="card"><h2>工单证据</h2><div class="muted">工单编号</div><code>'+esc(s.id)+'</code><h3>核对进度</h3>'+esc(s.busy?'读取中…':s.error?'记录已失效，请重新查询':r?.state==='diagnosis'?r.message:r?.state==='manual_handoff'?'待人工核实':ev.candidates?'查到 '+ev.candidates.length+' 笔候选，等待确认。':'查询后显示对应的退款记录。')+(!s.busy&&!s.error&&ev.refund_id?'<h3>订单号</h3>'+esc(ev.order_no)+'<h3>退款编号</h3>'+esc(ev.refund_id):'')+'</div>';
+    if(t?.ticket_kind==='user_report'&&!s.busy&&!s.error)reportDraft(s,box);
+  }
+  for(const [who,msg] of s.log){
+    const line=document.createElement('div');
+    line.className='bubble '+who; line.textContent=msg;chat.append(line);
+  }
+  chat.scrollTop=chat.scrollHeight;
+  el('followNote').textContent=s.busy?'正在核对门户记录…':s.error||'';
+  if(s.busy)return;
+  function button(label,body,cls=''){
+    const b=document.createElement('button');b.textContent=label;b.className=cls;
+    b.onclick=()=>sendFollow(s,body,label);box.append(b);return b;
+  }
+  if(!s.error&&r?.snapshot){renderDesk(s,box);return}
+  if(!el('proof').hidden){
+    if(!s.error&&r?.operations?.length)box.append(solutions(s,r,'/inspect'));
+    mountMenu(operationMenu(s));
+  }
+  if(s.error||!r||['diagnosis','manual_handoff'].includes(r.state)){
+    if(!s.error&&r?.actions?.includes('restart'))return;
+    button(r?'重新查询':'查询退款进度',{});return;
+  }
+  if(r.state==='confirm'){
+    r.evidence.candidates.forEach((id,i)=>{
+      const item=document.createElement('div');
+      item.className='pick';
+      item.style.cssText='padding:8px 12px;border-radius:8px;overflow-wrap:anywhere';
+      const match=id===r.suggested_id;
+      if(match)item.style.background='#e8f5f2';
+      item.innerHTML='<span>第 '+(i+1)+' 项</span><code>'+esc(id)+'</code>'+(match?'<span class="badge">待确认</span>':'');
+      box.append(item);
+    });
+    button('确认，查询这笔',{confirm:true});
+    button('不是这笔，重新选择',{confirm:false},'secondary');return;
+  }
+  r.evidence.candidates.forEach((id,i)=>{
+    const b=button(id,{refund_id:id},'pick');
+    b.innerHTML='<span class="badge">第 '+(i+1)+' 项</span><code>'+esc(id)+'</code>';
+  });
+  const form=document.createElement('form');form.className='row';
+  form.innerHTML='<input aria-label="回复" maxlength="200" placeholder="试试输入 2 或最新那笔" required><button>发送</button>';
+  form.onsubmit=e=>{e.preventDefault();const text=form.firstChild.value.trim();if(text)sendFollow(s,{text},text)};
+  box.append(form);
+}
+function reportDraft(s,box){
+  const r=s.reply,ev=r?.evidence||{};
+  const tail=String(ev.refund_id||r?.suggested_id||'').slice(-6);
+  let text='您好，请问您想查询的是哪一笔退款？可以提供退款编号，或告诉我申请时间和金额。';
+  if(r?.state==='confirm')text='您好，您想查的是退款编号尾号为 '+tail+' 的这笔吗？';
+  if(r?.state==='manual_handoff')text='您好，目前还无法确认这笔退款的状态，需要进一步人工核实。请暂时不要重复申请。';
+  if(r?.state==='diagnosis')text='您好，退款编号尾号为 '+tail+' 的这笔申请，'+({succeeded:'商家记录显示退款成功。如果还未到账，请提供原支付渠道的入账情况，方便进一步核实。',failed:'记录显示退款失败，具体原因还需要核实。请先不要重复申请。'}[ev.status]||'目前还没有最终结果，请先不要重复申请。');
+  const part=document.createElement('div');part.className='step';part.style.order=99;
+  part.innerHTML='<label for="draft">给用户的回复建议</label><textarea id="draft"></textarea><button class="secondary">复制回复</button> <small class="muted">可编辑，不会自动发送</small>';
+  const area=part.querySelector('textarea');
+  if(s.draftTurn!==r?.turn){s.draftTurn=r?.turn;s.reportText=null}
+  area.value=s.reportText??text;area.oninput=()=>s.reportText=area.value;
+  part.querySelector('button').onclick=async()=>{try{await navigator.clipboard.writeText(area.value);el('followNote').textContent='已复制，请核对后发送。'}catch{area.select();el('followNote').textContent='请按 Ctrl+C 复制。'}};
+  box.append(part);
+}
+function merchantLog(e){
+  if(e.kind!=='call')return '';
+  const rows=e.logs||[];
+  const text=r=>r.event==='job_claimed'?'后台领取任务，开始第 '+r.attempt+' 次处理':r.event==='job_finished'?(r.status==='succeeded'?'后台完成提交步骤，退款结果需另行确认':'后台处理结束 · '+r.status):'商家查单接口返回 HTTP '+r.http+'，整个接口耗时 '+r.duration_ms+' 毫秒';
+  return `<details class="merchantLog"><summary>查看商家日志（${rows.length}）</summary>
+    ${rows.map(r=>'<p><time>'+esc(r.at.slice(11))+'</time><br>'+esc(text(r))+'</p>').join('')||'未找到可唯一关联的商家日志。'}
+    ${e.request_id?'<code>'+esc(e.request_id)+'</code>':''}</details>`;
+}
+function drawTimeline(host,events){
+  const root=document.createElement('div');root.id='journey';host.before(root);
+  if(!events?.length){root.textContent='暂时读不到时间线，可刷新退款记录。';return}
+  const states={pending:'等待提交',unknown:'结果待核实',processing:'渠道处理中',succeeded:'退款成功',failed:'退款失败'};
+  const jobName=j=>({submit_refund:'提交退款',query_refund:'查询进度'}[j]||j);
+  const label=e=>{
+    if(e.kind==='created')return '商家创建退款单';
+    if(e.kind==='queued')return jobName(e.job_type)+'任务入队';
+    if(e.kind==='job')return jobName(e.job_type)+'任务'+({succeeded:'已完成',retry:'等待重试',dead:'重试已停止'}[e.status]||e.status);
+    if(e.kind==='state')return '商家记录更新为「'+(states[e.to_status]||e.to_status)+'」';
+    return ({submit:'提交退款',query:'查询进度',webhook:'收到渠道通知'}[e.direction]||e.direction)+(e.http_status?' · HTTP '+e.http_status:e.direction==='webhook'?'':' · 未收到响应');
+  };
+  const issues=events.filter(e=>e.error_code||e.http_status>=400||e.error);
+  const first=events[0].at.slice(0,10);
+  root.innerHTML=`<div class="statusline"><h3>这笔退款经历了什么？</h3><button class="secondary" aria-expanded="false">全部步骤</button></div>
+  <p class="muted">${esc(first)} · 商家记录时间</p><ol></ol>
+  <details><summary>时间怎么算？</summary>时间点按商家写入记录的先后排列。同一事务可能先保存状态，再保存响应。请求耗时单独计量，包含收发和解析。每类最多取最近 40 条。</details>`;
+  let all=false;
+  const btn=root.querySelector('button');
+  function paint(){
+    btn.textContent=all?'只看关键步骤':'全部步骤';btn.setAttribute('aria-expanded',String(all));
+    const latest=events.findLast(e=>e.kind==='state');
+    const visible=all?events:events.filter(e=>e.kind==='created'||e.kind==='call'||issues.includes(e));
+    root.querySelector('ol').innerHTML=visible.map(e=>{
+      const when=(e.at.slice(0,10)===first?'':e.at.slice(0,10)+' ')+e.at.slice(11,23);
+      const duration=e.elapsed_us==null?'':(e.elapsed_us/1000).toFixed(1)+' 毫秒';
+      const detail=e.http_status===504?'渠道返回超时提示，退款结果要另查。':e.http_status===200&&e.direction==='query'?'渠道已回复。':e.kind==='job'&&e.job_type==='submit_refund'&&e.status==='succeeded'?'提交步骤结束，退款结果另计。':'';
+      return `<li class="${issues.includes(e)?'problem':''}"><div class="statusline"><b>${esc(label(e))}</b><time>${esc(when)}</time></div>
+      ${duration?'<div>本次请求耗时 '+esc(duration)+'</div>':''}
+      ${detail?'<div class="muted">'+esc(detail)+'</div>':''}
+      ${merchantLog(e)}
+      ${e.request_id||e.job_id||e.error_code||e.error?'<details><summary>查日志用的编号与错误码</summary>'+(e.request_id?'请求编号<code>'+esc(e.request_id)+'</code>':'')+(e.job_id?'任务编号<code>'+esc(e.job_id)+'</code>':'')+esc(e.error_code||e.error||'')+'</details>':''}</li>`;
+    }).join('')+(!all&&latest?'<li><b>最新状态 · '+esc(states[latest.to_status]||latest.to_status)+'</b></li>':'');
+  }
+  btn.onclick=()=>{all=!all;paint()};paint();
+}
+function investigation(s,node){
+  const operationButtons=node.querySelectorAll('[data-do],[data-sync]');
+  const panel=document.createElement('div');
+  panel.className='step';
+  node.querySelector('[data-do]').parentElement.before(panel);
+
+  panel.innerHTML=`<div class="statusline"><h3>排查退款异常</h3><button id="deep">让豆包排查</button></div>
+    <div class="history" aria-live="polite"></div>
+    <form hidden><label for="challenge">追问这笔退款 · 只读复核</label>
+      <div class="row"><input id="challenge" style="flex:1;min-width:140px" maxlength="160" required placeholder="例如，提交超时，怎么又成功了？"><button class="secondary">补查</button></div>
+      <small class="muted">按问题重新查商家记录，不向渠道发请求。</small>
+    </form><div class="checks" aria-live="polite"></div>`;
+  const hist=panel.querySelector('.history');
+  const sources={journey:'时间线',jobs:'后台任务',channel:'渠道响应',scope:'其他退款'};
+  const form=panel.querySelector('form'), checks=panel.querySelector('.checks');
+  function topic(q){
+    if(/取消|撤销|重新退款|重发|重提|改状态|重启|扩容/.test(q))return 'stop';
+    if(/cpu|部署|内存|磁盘|心跳|停机/i.test(q))return 'unknown';
+    if(/其他|别的|大面积|批量|积压|普遍|范围|多笔/.test(q))return 'scope';
+    if(/日志|领取|谁查|什么时候|何时|多久|时间|先后/.test(q))return 'journey';
+    if(/任务|worker|排队|重试|执行|发出去|提交了没/i.test(q))return 'jobs';
+    if(/渠道|超时|成功|失败|回调|查单|504|200|到账|回复|响应/.test(q))return 'channel';
+    return 'unknown';
+  }
+  function review(key,x,old){
+    const done=['succeeded','failed'].includes(s.reply.evidence.status);
+    if(key==='scope'){
+      if(!x.scope?.sample)return '没有近期任务样本，无法判断影响范围。';
+      const n=x.scope.other_pending_or_retry_or_dead;
+      const before=old.scope?.sample?old.scope.other_pending_or_retry_or_dead:null;
+      return '最近 '+x.scope.sample+' 条任务中，'+(n?'另有 '+n+' 笔退款存在等待、重试或重试耗尽的任务。':'没有发现其他退款在等待或重试。')+
+        (before!=null&&before!==n?'上次排查时为 '+before+' 笔。':'')+(n?'仅凭任务状态无法判断是否为同一故障。':'');
+    }
+    if(key==='jobs'){
+      const job=x.jobs.find(j=>j.job_type==='submit_refund');
+      const waiting=x.jobs.some(j=>j.job_type==='query_refund'&&j.status==='pending');
+      return (job?.status==='succeeded'?'提交任务已完成，执行了 '+job.attempts+' 次。':'没有查到提交任务已完成的记录。')+
+        (waiting?(done?'排队的是查单任务，原退款已有结果，无需重发。':'查单任务还在排队，不能据此认定 Worker 停机。'):'提交任务的状态不能证明资金到账。');
+    }
+    if(key==='journey'){
+      const calls=(x.timeline||[]).filter(e=>e.kind==='call');
+      if(!calls.length)return '未取得交互时间线，无法核对执行顺序。';
+      const claimed=calls.flatMap(e=>e.logs||[]).find(l=>l.event==='job_claimed');
+      return (claimed?'后台领取任务时间 '+claimed.at.slice(11,19)+'。':'没有找到可关联的领取日志。')+
+        calls.slice(-4).map(e=>e.at.slice(11,19)+' '+({query:'查单',submit:'提交',webhook:'回调'}[e.direction]||'交互')).join(' → ')+'。';
+    }
+    const has=(direction,status)=>x.attempts.some(a=>a.direction===direction&&a.http_status===status);
+    return (has('submit',504)?'提交时返回 504，当时无法确认退款结果。':'')+
+      (has('query',200)?'查单返回 200，只表示查单接口正常回复。':'')+
+      (x.attempts.some(a=>a.direction==='webhook')?'有回调记录。':'近期交互中未见回调记录。')+
+      ({succeeded:'商家记录已确认退款成功，实际入账仍需收款方核实。',failed:'商家记录为退款失败。'}[s.reply.evidence.status]||'商家尚未确认最终结果，建议核对渠道进度。');
+  }
+  function explain(x){
+    const rows=[];
+    const seen=new Set(x.trace||[]);
+    const add=(key,text)=>rows.push(`<p><strong>${sources[key]}</strong>　${esc(text)}</p>`);
+    if(seen.has('jobs')){
+      const job=x.jobs.find(j=>j.job_type==='submit_refund');
+      const state={succeeded:'后台已完成提交步骤。',pending:'提交任务还在排队。',running:'正在提交申请。',retry:'提交任务等待重试。',dead:'提交任务已停止重试。'};
+      add('jobs',state[job?.status]||'还没核实提交任务是否完成。');
+    }
+    if(seen.has('logs')){
+      const logs=x.log_events||[];
+      const facts=[];
+      if(logs.some(([e])=>e==='job_claimed'))facts.push('后台已领取任务');
+      if(logs.some(([e])=>e==='http_request'))facts.push('商家已发起查单');
+      add('journey',facts.length?facts.join('，')+'。':logs.length?'已找到关联日志，可展开查看。':'没有匹配的商家日志。');
+    }
+    if(!seen.has('logs')&&!seen.has('jobs'))rows.push('<p>后台执行情况尚未核实。</p>');
+    if(seen.has('channel')&&x.attempts.length){
+      const timeout=x.attempts.some(a=>a.direction==='submit'&&a.http_status===504);
+      const checked=x.attempts.some(a=>a.direction==='query'&&a.http_status===200);
+      const facts=[];
+      if(timeout)facts.push('提交超时（504）');
+      if(checked)facts.push('查单收到回复（200）');
+      add('channel',facts.length?facts.join('，')+'。':'已找到 '+x.attempts.length+' 条渠道交互记录。');
+    }else rows.push('<p>尚未取得渠道响应记录。</p>');
+    if(x.scope){
+      const {sample,other_pending_or_retry_or_dead:n}=x.scope;
+      add('scope',!sample?'近期没有任务可供比较。':'最近 '+sample+' 条任务中，'+(n?'另有 '+n+' 笔退款在等待、重试或已停止重试。':'没发现其他退款有等待或重试中的任务。'));
+    }else rows.push('<p>尚未核实其他退款的情况。</p>');
+    return rows.join('');
+  }
+  function render(){
+    if(currentTicket!==s.id||!panel.isConnected)return;
+    const logs=s.research||[], d=logs[0]?.data;
+    const names={logs:'商家日志',jobs:'提交记录',channel:'渠道回复',scope:'其他退款'};
+    function routeNote(x){
+      if(!x.routes)return '本地记录';
+      const steps=x.routes.map(r=>(r.by==='rule'?'程序补查':'豆包选择')+' · '+names[r.tool]+(r.failed?'（读取失败）':''));
+      const reason={no_final_answer:'模型空答',connection_or_timeout:'连接失败或超时',invalid_json:'格式错误',duplicate:'重复选择',invalid_choice:'无效选项',truncated_response:'输出被截断',portal_error:'商家记录暂不可用',missing_gateway:'未配置模型连接'};
+      if(x.provider==="ark")steps.unshift("方舟直连");
+      if(x.errors.length===1&&x.routes.every(r=>r.by==='model'&&!r.failed)&&x.errors[0]==='no_final_answer')return steps.join(' → ')+'。模型曾空答一次，重试已成功。';
+      return steps.join(' → ')+(x.errors.length?'。'+x.errors.map(k=>reason[k]||k).join('、'):'');
+    }
+    const latest=logs.find(row=>row.data.tool==='deep');
+    form.hidden=!latest;
+    if(latest?.data.review_id){
+      form.querySelector('small').textContent='追问和最近三轮摘要会发给豆包。仅输入合成问题，请勿填写个人信息。';
+    }
+    if(latest?.data.conditional_audit){
+      form.querySelector('small').textContent='普通查询直接答复，分析原因、核对冲突或评估操作风险时加审。追问与近期摘要会发给豆包，请只用合成数据。';
+    }
+    const plain=text=>text.replace(/\b(submit_refund|query_refund|unknown|pending|succeeded|processing|failed|submit|query)\b/gi,w=>({submit_refund:'提交退款',query_refund:'查询退款进度',unknown:'结果未知',pending:'等待处理',succeeded:'已完成',processing:'处理中',failed:'失败',submit:'提交申请',query:'查单'})[w.toLowerCase()]);
+    const follow=logs.filter(row=>row.manual==='review');
+    checks.innerHTML=follow.map((row,i)=>{
+      const audit=row.data.audit;
+      const label=audit?audit.reason+' · '+(audit.reason==='操作风险'&&audit.result!=='passed'?'系统提示 · ':'')+({passed:'审核通过',insufficient:'证据不足',rejected:'审核未通过',unavailable:'审核暂不可用',rule_block:'规则已拦截'}[audit.result]||'待核对'):'';
+      const fallback=audit?.reason==='操作风险'&&audit.result!=='passed'
+        ? (['unknown','processing'].includes(s.reply.evidence.status)?'请暂勿再次提交。原退款还没有最终结果，可在建议处理方案中向渠道查单。':'请勿重复提交。先核对原单结果，必要时转人工处理。')
+        :row.answer;
+      const report=audit?.items?.map(item=>'<p>'+esc(plain(item.text))+' '+item.refs.map(ref=>{
+        if(ref==='E1')return '<small class="muted">商家原单</small>';
+        const src={E2:'channel',E3:'jobs'}[ref];
+        return '<button class="source secondary" data-source="'+src+'" data-review="'+i+'">'+sources[src]+'</button>';
+      }).join(' ')+'</p>').join('');
+      const body=`${report||('<p>'+esc(fallback)+'</p><button class="source secondary" data-source="'+row.key+'" data-review="'+i+'">核对'+sources[row.key]+'</button>')} <small class="muted">${audit?esc(label):row.data.review?'豆包选路 · '+(row.data.review==='verified'?'已核对记录':'证据不足'):'本地复核'}</small>`;
+      return i?`<details><summary>${esc(row.q)} · ${row.time}</summary>${body}</details>`:`<div class="record"><b>${esc(row.q)}</b> <small class="muted">${row.time}</small>${body}</div>`;
+    }).join('');
+    if(latest){
+      const x=latest.data;
+      const title=x.missing?.length?'部分记录待核实':x.routes?.some(r=>r.by==='rule')?'排查结果（程序已补查）':'排查结果';
+      const audit=x.audit;
+      const diagnosis=audit?.result==='passed'
+        ? audit.items.map(item=>'<p>'+esc(plain(item.text))+'</p>').join('')
+        : audit?'<p>未获得通过审核的诊断，请核对原始记录。</p>':explain(x);
+      const badge=audit?audit.reason+' · '+(audit.result==='passed'?'逐句审核通过':'待人工核实'):'';
+      hist.innerHTML=`<div><div class="statusline"><b>${title}</b><small class="muted">${esc(latest.time)}</small></div>
+        ${badge?'<small class="muted">'+esc(badge)+'</small>':''}${diagnosis}
+        ${audit?'<details><summary>查看调查依据</summary>'+explain(x)+'</details>':''}
+        <button class="source" data-source="journey">核对时间线</button>
+        <details><summary>排查过程</summary><small class="muted">${esc(routeNote(x))}</small></details></div>`;
+    }
+    const proof=el('proof');
+    proof.innerHTML=`<div class="card"><div class="statusline"><h2>核对记录</h2><small class="muted">只读</small></div>
+      <div class="evidenceNav" role="group" aria-label="记录类型">${Object.entries(sources).map(([key,label])=>`<button data-view="${key}">${label}</button>`).join('')}</div>
+      <div id="records">正在读取记录…</div></div>`;
+    if(!d){proof.querySelectorAll('button').forEach(b=>b.disabled=true);return}
+    const status={succeeded:'已完成',pending:'待领取',retry:'等待重试',dead:'重试耗尽',running:'执行中'};
+    const records=el('records');
+    drawTimeline(records,s.timeline);
+
+
+    const title={submit:'提交申请',query:'主动查询',reconcile:'对账查询',webhook:'渠道回调'};
+    const ids=s.reply.evidence;
+    records.innerHTML=`<div id="rawRows"><label style="margin:0;font-weight:400"><input type="checkbox" style="width:auto"> 只看异常</label>
+      <div id="events"></div><small class="muted">仅显示最近 8 条记录</small></div>
+      <div id="scope" aria-live="polite"></div>
+      <details class="record"><summary>关联编号</summary>工单<br>${esc(s.id)}<br>订单<br>${esc(ids.order_no)}<br>退款<br>${esc(ids.refund_id)}<br><button class="secondary" id="copyOrder">复制退款号</button></details>`;
+    const errors=records.querySelector('input');
+    records.querySelector('#copyOrder').onclick=async e=>{
+      const btn=e.currentTarget;
+      try{await navigator.clipboard.writeText(ids.refund_id);btn.textContent='已复制'}catch{records.querySelector('details').open=true;btn.textContent='请手动复制'}
+    };
+    let snapshot=d;
+    function showEvents(){
+      const isJob=s.evidenceTab==='jobs';
+      const rows=isJob?[...snapshot.jobs].reverse():[...snapshot.attempts].reverse();
+      const bad=x=>isJob?Boolean(x.last_error_code||['dead','retry','failed'].includes(x.status)):Boolean(x.error_code||!x.http_status||x.http_status>=400);
+      const shown=rows.filter(x=>!errors.checked||bad(x));
+      const terminal=['succeeded','failed'].includes(ids.status);
+      const list=shown.map(x=>{
+        const when=String(x.created_at||'').replace('T',' ').slice(0,19);
+        const name=isJob?({submit_refund:'提交退款',query_refund:'查询结果'}[x.job_type]||x.job_type):(title[x.direction]||x.direction);
+        const label=isJob?(status[x.status]||x.status):(x.http_status?'HTTP '+x.http_status:'未收到响应');
+        const what=isJob?('已尝试 '+x.attempts+' 次'+(terminal&&x.job_type==='query_refund'&&x.status==='pending'?' · 旧任务仍在排队，退款已有结果。':'')):(x.http_status===504?'回复超时':x.http_status===200?'收到回复':x.http_status===202?'已受理':'');
+        return `<div class="record"><div class="statusline"><b>${esc(name)}</b><span class="badge ${bad(x)?'amber':''}">${esc(label)}</span></div><div class="muted">${esc(when)} ${esc(what)}</div><details><summary>查看详情</summary>${isJob?'任务编号 '+esc(x.job_id)+'<br>':''}错误码 ${esc(x.error_code||x.last_error_code||'未记录')}<pre>${esc(JSON.stringify(x,null,2))}</pre></details></div>`;
+      }).join('');
+      records.querySelector('#events').innerHTML=list||'<p class="muted">'+(rows.length?'当前记录中没有匹配的异常。':'暂无记录。')+'</p>';
+    }
+    errors.onchange=showEvents;
+    function activate(key,load=true,citation=null){
+      snapshot=citation?citation.data:d;
+      const stamp=proof.querySelector('small');
+      stamp.textContent=citation?'核对时 · '+citation.time:'只读';
+      if(key==='journey'){
+        el('journey').remove();
+        drawTimeline(records,citation?citation.data.timeline:s.timeline);
+        if(citation)el('journey').querySelectorAll('.merchantLog').forEach(log=>log.open=true);
+      }
+      s.evidenceTab=key;
+      proof.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(key===b.dataset.view)));
+      el('journey').hidden=key!=='journey';
+      el('rawRows').hidden=!['jobs','channel'].includes(key);
+      if(!el('rawRows').hidden)showEvents();
+      const scope=el('scope');
+      scope.hidden=key!=='scope';
+      if(scope.hidden)return;
+      const row=citation?citation:logs.find(item=>item.data.scope);
+      const sample=row?.data.scope.sample,n=row?.data.scope.other_pending_or_retry_or_dead;
+      scope.innerHTML=(row?`<div class="record"><div class="statusline">近期后台任务<b>${sample} 条</b></div>
+        <div class="statusline">其他有待处理任务的退款<b>${sample?n+' 笔':'无样本'}</b></div></div>
+        <p class="muted">${esc(row.time)} 更新 · 最多取最近 50 条任务，统计等待、重试或已停止重试的退款，按退款号去重并排除本单。</p>`:'')+
+        '<button data-tool class="secondary">更新统计</button><p role="status"></p>';
+      const update=scope.querySelector('button');
+      update.disabled=s.probing||s.checking||false;
+      update.onclick=()=>ask('还有其他退款受影响吗？',false,'scope');
+      if(!row&&load&&!update.disabled)update.click();
+    }
+    proof.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{errors.checked=false;activate(b.dataset.view)});
+    panel.querySelectorAll('[data-source]').forEach(link=>link.onclick=()=>{
+      const key=link.dataset.source;
+      errors.checked=false;
+      activate(key,false,link.dataset.review===undefined?latest:follow[Number(link.dataset.review)]);
+      proof.scrollTop=0;
+      proof.scrollIntoView({block:'nearest'});
+      proof.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    });
+    activate(s.evidenceTab||'journey',false);
+  }
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const q=form.querySelector('input').value.trim(), key=topic(q);
+    const msg=form.querySelector('small');
+    if((key==='stop'&&!(s.research.some(r=>r.data.conditional_audit)&&/能否|能不能|可以|应该|要不要|是否|建议|需要/.test(q)))||(key==='unknown'&&!s.research.some(row=>row.data.review_id))){
+      msg.textContent=key==='stop'?'这里只能核对记录，不能执行变更。':'目前可复核后台任务、渠道响应、日志时间和其他退款，请说明要查哪一项。';
+      return;
+    }
+    msg.textContent='正在核对记录，需要时会追加审核…';
+    ask(q,false,'review',key);
+  };
+  const ask=async (q,deep=false,manual=null,key=null)=>{
+    if(s.probing||s.checking||s.running)return;
+    form.querySelector('input').disabled=true;
+    el('proof').querySelectorAll('[data-tool]').forEach(b=>b.disabled=true);
+    if(manual==='scope')el('scope').querySelector('[role=status]').textContent='正在读取近期任务…';
+    node.querySelectorAll('.replayBox button,.replayBox select').forEach(b=>b.disabled=true);
+    if(deep){s.suggestion=null;s.hasInvestigation=false;node.querySelector('.solutions')?.updateOrder();node.querySelector('.replayBox')?.updateSuggestion()}
+    s.probing=true;operationButtons.forEach(b=>{if(b.dataset.sync||b.dataset.do)b.disabled=true});
+    panel.querySelectorAll('button').forEach(b=>b.disabled=true);
+    const turn=s.reply.turn;
+    const note=document.createElement('p');note.textContent=deep?'豆包正在选择要查的记录…':'正在查询…';if(!manual&&deep)panel.append(note);
+    try{
+      const read=question=>api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/inspect',{method:'POST',body:JSON.stringify({turn,question,deep})});
+      const session=key&&s.research.find(r=>r.data.review_id)?.data.review_id;
+      const data=session?await api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/inspect',{
+        method:'POST',body:JSON.stringify({turn,question:q,review_id:session})
+      }):await read(key?(key==='scope'?'其他退款':null):deep?null:q);
+      if(session){
+        if(data.audit && !data.timeline)data.timeline=s.timeline||[];
+        if(data.review==='clarify'){
+          form.querySelector('small').textContent='豆包无法确定该查什么，请补充具体疑点。没有执行操作。';
+          return;
+        }
+        key=data.tool==='logs'?'journey':data.tool;
+        if(!sources[key]||!['verified','insufficient'].includes(data.review))throw Error('invalid review');
+      }
+      if(deep&&!data.timeline){
+        try{data.timeline=(await api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/inspect',{method:'POST',body:JSON.stringify({turn,deep:false})})).timeline||[]}
+        catch{data.timeline=[]}
+      }
+      if(turn===s.reply?.turn){
+        if(deep){
+          s.suggestion=data.recommendation||null;s.hasInvestigation=true;
+          node.querySelector('.solutions')?.updateOrder();node.querySelector('.replayBox')?.updateSuggestion();
+        }
+        if(data.timeline)s.timeline=data.timeline;
+        const rows=s.research||[], row={q,data,manual,key,time:new Date().toLocaleTimeString()};
+        if(key){
+          row.answer=session?data.answer:review(key,data,rows.find(r=>r.data.tool==='deep').data);
+          let count=0;
+          s.research=[row,...rows.filter(r=>r.manual!=='review'||++count<=2)];
+          s.evidenceTab=key;
+          form.querySelector('input').value='';
+          form.querySelector('small').textContent='本地规则复核 · 保留最近三次追问';
+        }else s.research=deep?[row]:[row,...rows.filter(r=>r.manual!==manual)];
+        render();
+      }
+      note.remove();
+    }catch{note.textContent='暂时无法查证，请刷新原单。';if(panel.isConnected){if(key)form.querySelector('small').textContent='未取得新证据。请用不含编号的合成问题，或刷新后重新排查。';else if(manual){const msg=el('scope').querySelector('[role=status]');if(msg)msg.textContent='统计更新失败，请稍后重试。'}else if(!deep)el('records').textContent=note.textContent}}
+    finally{form.querySelector('input').disabled=false;s.probing=false;node.querySelectorAll('.replayBox button,.replayBox select').forEach(b=>b.disabled=false);if(panel.isConnected)el('proof').querySelectorAll('[data-tool]').forEach(b=>b.disabled=false);operationButtons.forEach(b=>b.disabled=false);panel.querySelectorAll('button').forEach(b=>b.disabled=false);if(!panel.isConnected&&currentTicket===s.id&&!s.busy)draw(s)}
+  };
+  panel.querySelector('#deep').onclick=()=>ask('提交后为什么还没有结果？其他退款受影响吗？',true);
+
+  render();if(!s.research?.length&&!s.busy)ask('');
+}
+function renderDesk(s,box){
+  const r=s.reply,v=r.snapshot,sim=r.simulation;
+  const money=x=>Number.isInteger(x)?(x/100).toFixed(2)+' '+(v.currency||''):'未记录';
+  const pending=['pending','processing','unknown'].includes(r.evidence.status);
+  const node=document.createElement('div');node.className='desk';box.append(node);
+  node.innerHTML=`
+    <div class="facts"><h3>原单记录 · ${esc(money(v.amount))}</h3>
+      <p>订单预占 ${esc(money(v.reserved))}　已退款 ${esc(money(v.settled))}</p>
+</div>
+    ${r.hold?'<div class="warn"><b>已挂起 · 待核实</b><br>'+esc(r.hold.reason+r.hold.condition)+'</div>':''}
+    ${pending?`<div class="legacyAdvice"><h3>建议先核实原单</h3>
+      <p>1. ${v.attempts?'核对渠道最后一次响应和回调时间。':'未见渠道交互记录。先检查提交任务是否已被 Worker 领取，暂不能判定渠道故障。'}</p>
+      <p>2. 先核实渠道状态。仍无结果时保留预占，挂起跟进。</p></div>`:''}
+    <div class="row"><button data-do="refresh">刷新原单</button>${pending&&!r.hold?'<button class="secondary" data-do="hold">挂起待核实</button>':''}</div>
+    ${pending&&!r.plans?`<div class="step"><h3>模拟复测</h3><p class="muted">只在金额副本上验证状态变化，不向渠道发送请求。</p>
+      <div class="row"><select aria-label="模拟情形"><option value="timeout">仍然超时</option><option value="success">渠道确认成功</option><option value="failure">渠道确认失败</option></select><button id="simulate">运行模拟复测</button></div></div>`:''}
+    ${sim?'<div class="facts" role="status"><b>模拟结果 · '+(sim.passed?'检查通过':'未通过')+'</b><p>'+ (sim.reason?esc(sim.reason):'模拟'+({succeeded:'成功',failed:'失败',unknown:'仍未知'})[sim.status]+'　预占 '+esc(money(sim.reserved))+'　已退款 '+esc(money(sim.settled))+'<br>重复处理后金额'+(sim.repeat_safe?'未再次变化':'异常'))+'</p>原单状态未因模拟改变。</div>':''}
+    <div class="step"><label for="draft">给用户的回复草稿</label><p class="muted">仅根据原单生成，复制前请核对。不会自动发送。</p>
+      <textarea id="draft"></textarea><button class="secondary" id="copyReply">复制回复</button></div>`;
+  node.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>sendFollow(s,{action:b.dataset.do},b.textContent));
+  const select=node.querySelector('select');
+  if(select){
+    select.value=s.scenario||'timeout';
+    el('simulate').onclick=()=>{s.scenario=select.value;sendFollow(s,{action:select.value},'模拟复测 · '+select.selectedOptions[0].textContent)};
+  }
+  if((location.host==='127.0.0.1:18746')){
+    el('dialog').hidden=true;el('context').hidden=true;
+    el('followHead').querySelector('h2').textContent='退款进度';
+    el('followHead').querySelector('.badge').textContent='尾号 '+r.evidence.refund_id.slice(-6);
+    const state=r.evidence.status;
+    const headline={succeeded:'退款成功',failed:'退款失败',pending:'等待提交',processing:'渠道正在处理',unknown:'等待确认退款结果'}[state];
+    const next={succeeded:'可以把处理结果回复给用户。',failed:'请核实失败原因，再联系用户。',unknown:'请先核对提交和查单记录，避免重复退款。',processing:'等待渠道通知，或向渠道查询原单进度。',pending:'先查看退款申请有没有发出去。'}[state];
+    const summary=node.querySelector('.facts');summary.style.marginTop='12px';
+    node.querySelector('.legacyAdvice')?.remove();
+    const notice=s.log.findLast(x=>x[0]==='mine')?.[1]||'';
+    const timeout=v.channel_rows.some(a=>a.direction==='submit'&&a.http_status===504);
+    summary.className='outcome'+(state==='succeeded'?'':' wait');
+    summary.innerHTML=`<h3>${esc(v.currency==='CNY'?(v.amount/100).toFixed(2)+' 元':money(v.amount))} · ${esc(headline)}</h3>
+    ${timeout?'<p>'+(pending?'提交时渠道返回超时提示，商家还没拿到最终结果。':'提交时曾超时，商家后来确认了结果。')+'</p>':''}
+    <p>${esc(next)}</p>${/限制|中断|未核实/.test(notice)?'<p>'+esc(notice)+'</p>':''}
+    <details><summary>查看订单金额</summary>暂时保留的退款额度 ${esc(money(v.reserved))}<br>累计已退款 ${esc(money(v.settled))}</details>`;
+    node.querySelector('.warn')?.remove();
+    if(node.querySelector('[data-do="hold"]'))node.querySelector('[data-do="hold"]').textContent='标记待跟进';
+    node.querySelector('label[for="draft"]').textContent='给用户的回复';
+    node.querySelector('label[for="draft"] + p').remove();
+
+    const canCheck=!r.operations&&['processing','unknown'].includes(r.evidence.status)&&(r.actions?r.actions.includes('sync'):location.port!=='18746');
+    if(r.actions?.includes('resume')){
+      const resume=document.createElement('button');resume.className='secondary';resume.dataset.do='resume';resume.textContent='恢复处理';
+      node.querySelector('[data-do]').parentElement.append(resume);resume.onclick=()=>sendFollow(s,{action:'resume'},'恢复处理');
+    }
+    if(r.actions&&!r.actions.includes('hold'))node.querySelector('[data-do="hold"]')?.remove();
+    const actions=node.querySelector('[data-do]').parentElement;
+    actions.querySelector('button').className='secondary';
+    actions.querySelector('button').textContent='刷新退款记录';
+    if(canCheck){
+      const btn=document.createElement('button');
+      btn.textContent='向渠道查单并同步';btn.className='secondary';btn.dataset.sync='1';btn.disabled=!!s.checking;actions.append(btn);
+      const help=document.createElement('small');help.className='muted channelHelp';
+      help.textContent='查单会同步原单状态，可能改变预占金额。';
+      actions.after(help);
+      btn.onclick=async()=>{
+        if(s.checking||s.probing||s.busy||s.running)return;
+        if(!confirm('核实退款尾号 '+r.evidence.refund_id.slice(-6)+' 的渠道状态？商家将按渠道结果更新退款记录及预占金额。'))return;
+        s.checking=true;
+        el('proof').querySelectorAll('button').forEach(b=>b.disabled=true);
+        ops.querySelectorAll('button').forEach(b=>b.disabled=true);
+        node.querySelectorAll('button').forEach(b=>b.disabled=true);
+        help.textContent='正在向渠道查询这笔退款…';
+        let label='已发起查单，重新核对商家记录';
+        try{
+          const response=await fetch('/api/m3/tickets/'+encodeURIComponent(s.id)+'/check-channel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:r.turn,confirmed:true})});
+          if(!response.ok)label=response.status===429?'已限制重复查单，请至少间隔一分钟':'查单未核实，请检查门户记录';
+        }catch{label='连接中断，不能确定查单结果'}
+        s.checking=false;
+        await sendFollow(s,{action:'refresh'},label);
+      };
+    }
+    const manualBtn=document.createElement('button');
+    manualBtn.className='secondary';manualBtn.textContent='核对记录';manualBtn.classList.add('jump');
+    manualBtn.onclick=()=>{el('proof').scrollTop=0;el('proof').scrollIntoView({block:'nearest'});el('proof').querySelector('button')?.focus({preventScroll:true})};
+    const available=r.operations?.length?solutions(s,r,'/inspect'):null;
+    if(available)actions.before(available);
+    investigation(s,node);
+    const footerActions=document.createElement('div');
+    const followAction=actions.querySelector('[data-do=hold],[data-do=resume]');
+    if(followAction)footerActions.append(followAction);
+    const ops=operationMenu(s,footerActions);
+    if(followAction){
+      const stateNote=document.createElement('small');
+      stateNote.textContent=r.hold?'工单待跟进 · 收到渠道结果后再核实。':'工单处理中 · 暂时没有结果时，可以标记待跟进。';
+      ops.prepend(stateNote);
+    }
+    const help=node.querySelector('.channelHelp');
+    summary.append(actions);
+    if(help)summary.append(help);
+    summary.append(manualBtn);
+    mountMenu(ops);
+    const investigationPanel=node.querySelector('.history').parentElement;
+    if(available)investigationPanel.after(available);
+    else if(r.plans&&Object.keys(r.plans).length){
+      investigationPanel.after(replayPanel(s,r,'/inspect','使用独立的 30 元测试单，不改原单。'));
+    }else if(r.plans&&pending){
+      const note=document.createElement('small');note.textContent='暂无匹配的复测方案，请先核对渠道提交记录。';summary.append(note);
+    }
+    if(select){
+      const part=select.closest('.step');
+      const test=document.createElement('details');test.innerHTML='<summary>在沙箱验证退款流程</summary>';summary.append(test);test.append(part);part.querySelector('h3').remove();
+      part.querySelector('p').textContent='新建 30 元测试退款，经过 Worker、模拟渠道及签名回调或主动查单。每次约 8 秒，不改原单。';
+      select.options[0].textContent='504 后查单仍在处理';
+      select.add(new Option('正常受理对照（202）','control'));
+      const btn=el('simulate'),out=document.createElement('div');
+      part.append(out);btn.textContent='运行隔离复测';
+      function show(run){
+        out.className='facts';
+        out.innerHTML='<b>测试通过 · '+esc(run.order)+'</b><ol>'+run.steps.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>测试单 '+esc(run.final)+' · 预占 '+esc(money(run.reserved))+' · 已退款 '+esc(money(run.settled))+'<br>仅供验证处理路径，不能确认原退款已到账。';
+      }
+      if(s.chain)show(s.chain);
+      btn.disabled=!!s.running;select.disabled=!!s.running;
+      if(s.running)out.textContent='正在运行隔离测试…';
+      btn.onclick=async()=>{
+        if(s.running)return;
+        s.running=true;s.scenario=select.value;s.chain=null;btn.disabled=true;select.disabled=true;out.textContent='正在创建独立测试库并运行渠道链路…';
+        try{
+          const d=await api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/inspect',{method:'POST',body:JSON.stringify({turn:r.turn,scenario:s.scenario})});
+          s.chain=d.run;show(d.run);
+        }catch{out.textContent='复测未完成，请刷新原单后重新尝试。'}
+        finally{s.running=false;btn.disabled=false;select.disabled=false;if(!out.isConnected&&currentTicket===s.id&&!s.busy)draw(s)}
+      };
+    }
+  }
+  const draft=el('draft');
+  if(s.lastStatus!==r.evidence.status){s.draft=null;s.lastStatus=r.evidence.status}
+  draft.value=s.draft??((location.host==='127.0.0.1:18746')&&pending?'您好，我们已收到您的退款申请，正在核实处理进度。请先保留原申请，无需再次提交。':r.draft);draft.oninput=()=>s.draft=draft.value;
+  el('copyReply').onclick=async()=>{try{await navigator.clipboard.writeText(draft.value);el('followNote').textContent='已复制，请核对后发送。'}catch{draft.select();el('followNote').textContent='请按 Ctrl+C 复制。'}};
+}
+async function sendFollow(s,body,label){
+  if(s.busy||s.probing||s.checking||s.running)return;
+  if(Object.keys(body).length)body.turn=s.reply.turn;
+  else {s.log=[];s.reply=null;}
+  if(body.action)s.log=[];
+  if(!body.action||body.action==='refresh'||body.action==='hold'||body.action==='resume'){s.suggestion=null;s.hasInvestigation=false;s.chain=null;s.scenario=null;s.research=[];s.timeline=null;s.evidenceTab=null;}
+  s.log.push(['mine',label]);s.busy=true;s.error='';draw(s);
+  try{
+    const r=await api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/followup',{method:'POST',body:JSON.stringify(body)});
+    if(r.ticket_id!==s.id)throw Error('工单不匹配');
+    s.reply=r;
+    s.log.push(['',r.message]);
+    if(r.state==='diagnosis'&&el('proof').hidden)s.log.push(['','订单 '+r.evidence.order_no+' · 退款 '+r.evidence.refund_id+' · '+r.evidence.status]);
+  }catch(e){s.error='续查未完成，请重新查询以核对最新记录。'}
+  finally{s.busy=false;draw(s);}
+}
+loadTickets().then(()=>{if(tickets.length)selectTicket(tickets.find(t=>t.ticket_id===currentTicket)?.ticket_id||tickets[0].ticket_id)});
 </script>
 </body>
 </html>

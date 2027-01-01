@@ -7,10 +7,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import m2_store
+import refund_followup
 from m3_service import run_diagnosis
 from portal_client import PortalClient, PortalHTTPError
 
 router = APIRouter(prefix="/api/m3", tags=["m3"])
+router.include_router(refund_followup.router)
 
 
 class FuzzyTicketRequest(BaseModel):

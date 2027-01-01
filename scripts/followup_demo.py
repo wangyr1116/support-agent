@@ -1,0 +1,58 @@
+"""Loopback practice UI. Uses synthetic tickets only."""
+
+import sys
+from pathlib import Path
+
+import uvicorn
+from fastapi.responses import JSONResponse
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root))
+
+
+def main():
+    port = 18746
+    import m2_store
+    from api import app
+
+    from demo_investigation import inspect, check_channel, ticket_actions
+
+    from case_plans import api_action, list_api, refund_plans
+
+    from action_registry import refund_options
+
+    app.state.business_actions = refund_options
+    app.state.ticket_actions = ticket_actions
+    app.state.refund_plans = refund_plans
+    app.get("/api/m3/examples")(list_api)
+    app.post("/api/m3/tickets/{ticket_id}/api-check")(api_action)
+
+    app.post("/api/m3/tickets/{ticket_id}/inspect")(inspect)
+    app.post("/api/m3/tickets/{ticket_id}/check-channel")(check_channel)
+    m2_store.init_db()
+    app.state.refund_suggest = lambda text, n: None
+
+    @app.middleware("http")
+    async def demo_only(request, call_next):
+        path = request.url.path
+        if request.headers.get("host") != f"127.0.0.1:{port}":
+            return JSONResponse({}, 403)
+        if request.method == "GET" and (
+            path in ("/m3", "/api/m3/tickets", "/api/m3/examples")
+            or path.endswith("/runs")
+        ):
+            return await call_next(request)
+        if (
+            request.method == "POST"
+            and path.startswith("/api/m3/tickets/")
+            and path.endswith(("/followup", "/inspect", "/check-channel", "/api-check"))
+            and request.headers.get("origin") == f"http://127.0.0.1:{port}"
+        ):
+            return await call_next(request)
+        return JSONResponse({"error": "沙箱仅开放退款续查"}, 403)
+
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

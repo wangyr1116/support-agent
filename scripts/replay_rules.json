@@ -1,0 +1,69 @@
+[
+  {
+    "business": "refund",
+    "when": {
+      "submit": 504,
+      "query": "absent"
+    },
+    "source": "提交返回 504，尚无查单记录",
+    "target": "主动查单",
+    "checks": {
+      "timeout": "查单仍在处理，预占是否保留？",
+      "query_success": "查单成功后又收到回调，会重复入账吗？"
+    },
+    "reasons": {
+      "timeout": "原单还没有查单结果。先验证渠道仍在处理时，系统会不会提前释放退款额度。",
+      "query_success": "超时后，查单和回调都可能确认同一笔退款。先验证两条通知先后到达时金额只记一次。"
+    }
+  },
+  {
+    "business": "refund",
+    "when": {
+      "submit": 504,
+      "query": "answered",
+      "status": "processing"
+    },
+    "source": "提交曾超时，查单后仍在处理",
+    "target": "回调入账",
+    "checks": {
+      "success": "收到成功回调后，预占能否转为已退款？",
+      "failure": "收到失败回调后，预占能否释放？"
+    },
+    "reasons": {
+      "success": "查单后退款仍在处理。验证成功回调能否把预占转成已退款。",
+      "failure": "查单后退款仍在处理。验证失败回调能否释放预占，避免额度一直被占用。"
+    }
+  },
+  {
+    "business": "refund",
+    "when": {
+      "submit": 202,
+      "status": "processing",
+      "query": "absent"
+    },
+    "source": "渠道已受理，尚无查单记录",
+    "target": "正常回调对照",
+    "checks": {
+      "control": "正常受理后，成功回调能否更新金额？"
+    },
+    "reasons": {
+      "control": "渠道已受理，验证成功回调能否更新这笔测试退款。"
+    }
+  },
+  {
+    "business": "user_api",
+    "when": {
+      "http": 422,
+      "alias": "email_address",
+      "field": "email"
+    },
+    "source": "请求中有 email_address，接口要求 email",
+    "target": "邮箱字段映射",
+    "checks": {
+      "rename_email": "只改字段名，能否通过校验？"
+    },
+    "reasons": {
+      "rename_email": "原请求已经提供邮箱值，只需核对字段名。"
+    }
+  }
+]

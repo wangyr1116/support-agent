@@ -1,0 +1,215 @@
+[
+  {
+    "business": "refund",
+    "id": "sync",
+    "when": {
+      "stage": "diagnosis",
+      "bound": true,
+      "authorized": true,
+      "status": [
+        "unknown",
+        "processing"
+      ],
+      "submitted": true,
+      "conflict": false
+    },
+    "executor": "sync",
+    "title": "核实原退款结果",
+    "note": "向渠道查询这笔退款。返回的结果会同步到商家，可能改变预占金额。",
+    "button": "查单并同步"
+  },
+  {
+    "business": "refund",
+    "id": "jobs",
+    "when": {
+      "bound": true,
+      "job_issue": true
+    },
+    "executor": "view",
+    "title": "检查后台任务",
+    "note": "核对任务是否已领取、尝试次数和最近一次错误。",
+    "button": "查看后台任务",
+    "target": "jobs"
+  },
+  {
+    "business": "refund",
+    "id": "channel",
+    "when": {
+      "bound": true,
+      "status": [
+        "failed",
+        "unknown",
+        "processing"
+      ],
+      "attempts": true
+    },
+    "executor": "view",
+    "title": "核对渠道响应",
+    "note": "对照提交和查单的时间与响应码，确认最后一次交互。",
+    "button": "查看渠道记录",
+    "target": "channel"
+  },
+  {
+    "business": "refund",
+    "id": "timeline",
+    "when": {
+      "bound": true,
+      "status": "succeeded"
+    },
+    "executor": "view",
+    "title": "核对退款完成时间",
+    "note": "核实商家记录的完成时间，再答复到账问题。",
+    "button": "查看时间线",
+    "target": "journey"
+  },
+  {
+    "business": "refund",
+    "id": "conflict",
+    "when": {
+      "conflict": true
+    },
+    "executor": "draft",
+    "title": "请人工核实归属",
+    "note": "工单与记录无法可靠关联，先核实编号，不同步原单。",
+    "button": "生成核实说明",
+    "draft": "目前无法确认退款与订单的对应关系，请提供原订单号和退款编号，以便人工核实。"
+  },
+  {
+    "business": "refund",
+    "id": "clarify",
+    "when": {
+      "stage": "ask"
+    },
+    "executor": "focus",
+    "title": "明确要查的退款",
+    "note": "同一订单有多笔申请，请确认退款编号或申请时间。",
+    "button": "查看候选退款",
+    "target": "pick"
+  },
+  {
+    "business": "refund",
+    "id": "confirm",
+    "when": {
+      "stage": "confirm"
+    },
+    "executor": "focus",
+    "title": "请确认候选退款",
+    "note": "确认后才会继续查询这一笔。",
+    "button": "核对候选",
+    "target": "pick"
+  },
+  {
+    "business": "refund",
+    "id": "report",
+    "when": {
+      "stage": "diagnosis",
+      "bound": false,
+      "identified": true
+    },
+    "executor": "focus",
+    "title": "核对答复",
+    "note": "已查到所选退款，请按最新状态核对回复内容。",
+    "button": "查看回复",
+    "target": "draft"
+  },
+  {
+    "business": "refund",
+    "id": "replay",
+    "when": {
+      "replay": true
+    },
+    "executor": "replay",
+    "title": "验证处理机制",
+    "note": "使用独立的 30 元测试单，不改原单。",
+    "button": "运行沙箱复测"
+  },
+  {
+    "business": "user_api",
+    "id": "validate",
+    "when": {
+      "replay": true
+    },
+    "executor": "replay",
+    "title": "验证字段映射",
+    "note": "对比修改前后的接口响应，不创建用户。",
+    "button": "运行沙箱复测"
+  },
+  {
+    "business": "user_api",
+    "id": "need_input",
+    "when": {
+      "issue": "need_input",
+      "replay": false
+    },
+    "executor": "draft",
+    "title": "补充必填字段",
+    "note": "缺少邮箱值，不能替用户填写。",
+    "button": "生成补充说明",
+    "draft": "请补充必填的 email 字段，并在客户端填写有效邮箱后重新提交。"
+  },
+  {
+    "business": "user_api",
+    "id": "invalid_value",
+    "when": {
+      "issue": "invalid_value",
+      "replay": false
+    },
+    "executor": "draft",
+    "title": "核对邮箱格式",
+    "note": "已提供 email，但格式校验失败。改字段名无效。",
+    "button": "生成修改说明",
+    "draft": "请检查 email 的格式，确认包含有效的用户名和域名后再提交。"
+  },
+  {
+    "business": "user_api",
+    "id": "authentication_error",
+    "when": {
+      "issue": "authentication_error",
+      "replay": false
+    },
+    "executor": "draft",
+    "title": "核对身份凭据",
+    "note": "检查凭据是否过期、是否发送到正确环境。",
+    "button": "生成核查清单",
+    "draft": "请在本地核对凭据有效期和请求环境，仅反馈核查结果，请勿发送密钥。"
+  },
+  {
+    "business": "user_api",
+    "id": "authorization_error",
+    "when": {
+      "issue": "authorization_error",
+      "replay": false
+    },
+    "executor": "draft",
+    "title": "核对接口权限",
+    "note": "核对当前应用是否有创建用户的权限。",
+    "button": "生成权限核查说明",
+    "draft": "请管理员核对应用的用户创建权限和授权范围，暂时不要重复提交。"
+  },
+  {
+    "business": "user_api",
+    "id": "rate_limited",
+    "when": {
+      "issue": "rate_limited",
+      "replay": false
+    },
+    "executor": "draft",
+    "title": "确认重试时间",
+    "note": "检查响应中的 Retry-After 和近期调用频率。",
+    "button": "生成限流提示",
+    "draft": "请求受到限流，请先暂停连续提交，按服务端的重试提示调整请求频率。"
+  },
+  {
+    "business": "user_api",
+    "id": "conflict",
+    "when": {
+      "issue": "conflict",
+      "replay": false
+    },
+    "executor": "draft",
+    "title": "核对已有用户",
+    "note": "先确认目标用户是否已经存在，避免重复创建。",
+    "button": "生成冲突说明",
+    "draft": "创建请求发生状态冲突，请先核对已有用户记录，再决定是否需要重新提交。"
+  }
+]
