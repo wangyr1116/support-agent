@@ -1,4 +1,10 @@
-# Support Agent · 退款工单排障助手
+# Support Agent · 退款工单排障工作台
+
+一笔退款提交超时，后台却显示任务完成。技术支持人员需要判断：请求是否发出？渠道有没有返回最终结果？其他退款是否也受影响？
+
+工作台把任务、渠道响应和日志放在一条时间线上。支持人员可以自行核查，也可以启动 Agent 排障，查看每一步选择的工具和取得的证据，再决定是否同步原单或隔离复测。
+
+[工作台源码与完整流程](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split) · [离线验证与反例](https://github.com/wangyr1116/support-agent/blob/delivery/refund-split/eval/refund_v1/README.md)
 
 **版本与入口**　当前 main 展示基础工单诊断。[工单调查工作台](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split#体验工作台)（18746）使用临时沙箱，演示追问、人工查单和隔离复测。[Docker Compose 联调](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split#快速部署推荐)（18020）用于基础诊断、门户与知识库联调、数据恢复。两者均需 Support 和 Portal 的 `delivery/refund-split` 分支，Compose 另配 RAG 的 `main`。
 
@@ -12,7 +18,7 @@
 - **只读 Agent** 根据已有证据选择 MCP 工具，补查退款历史或请求更多信息。工具不提供退款和修改金额的权限。
 - **混合模式**先执行固定流程，再判断是否需要补查。[分库联调版](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split)对异步退款工单单独处理。结果未知时等待门户查单，订单归属冲突时转人工。门户核实终态后，由接入方确认结案。
 
-## 评测结果
+## 基础流程对照结果
 
 在 30 条合成留出工单中，固定流程和纯 Agent 各通过 28 条。11 条应当转人工的工单中，固定流程正确转交 9 条，Agent 正确转交 11 条。固定流程的中位耗时为 162 毫秒，Agent 为 10.7 秒。
 
@@ -52,7 +58,7 @@ Docker 多服务启动方式见 API Portal 的 [`compose.m5.yml`](https://github
 </details>
 
 <details>
-<summary>历史版本、原始评测、独立启动及接口文档</summary>
+<summary>详细实验、独立启动及接口文档</summary>
 
 ## 功能演示
 
