@@ -4,9 +4,9 @@
 
 工作台把任务、渠道响应和日志放在一条时间线上。支持人员可以自行核查，也可以启动 Agent 排障，查看每一步选择的工具和取得的证据，再决定是否同步原单或隔离复测。
 
-[工作台源码与完整流程](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split) · [离线验证与反例](https://github.com/wangyr1116/support-agent/blob/delivery/refund-split/eval/refund_v1/README.md)
+[模拟付款与商家报障](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split#双窗口演示) · [真实模型验证](https://github.com/wangyr1116/support-agent/blob/delivery/refund-split/eval/refund_v1/LIVE.md) · [工作台源码与完整流程](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split) · [离线验证与反例](https://github.com/wangyr1116/support-agent/blob/delivery/refund-split/eval/refund_v1/README.md)
 
-**版本与入口**　当前 main 展示基础工单诊断。[工单调查工作台](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split#体验工作台)（18746）使用临时沙箱，演示追问、人工查单和隔离复测。[Docker Compose 联调](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split#快速部署推荐)（18020）用于基础诊断、门户与知识库联调、数据恢复。两者均需 Support 和 Portal 的 `delivery/refund-split` 分支，Compose 另配 RAG 的 `main`。
+**版本与入口**　当前 main 展示基础工单诊断。[工单调查工作台](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split#体验工作台)（18746）使用临时沙箱，演示付款故障、商家报障、人工查单和隔离复测。[Docker Compose 联调](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split#快速部署推荐)（18020）用于基础诊断、门户与知识库联调、数据恢复。两者均需 Support 和 Portal 的 `delivery/refund-split` 分支，Compose 另配 RAG 的 `main`。
 
 技术支持人员在工作台打开工单后，可以核对订单、退款记录和渠道调用结果，查看相关手册及诊断依据。系统把建议回填到工单，退款的提交、查单和记账由 [API Portal](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split) 负责。
 
@@ -20,7 +20,7 @@
 
 ## 基础流程对照结果
 
-在 30 条合成留出工单中，固定流程和纯 Agent 各通过 28 条。11 条应当转人工的工单中，固定流程正确转交 9 条，Agent 正确转交 11 条。固定流程的中位耗时为 162 毫秒，Agent 为 10.7 秒。
+在 30 条合成留出工单中，固定流程和纯 Agent 各通过 28 条。11 条需要补充信息或人工介入的工单中，固定流程按预期停止 9 条，Agent 按预期停止 11 条。固定流程的中位耗时为 162 毫秒，Agent 为 10.7 秒。
 
 分库版还用 [7 个故障场景生成的 16 份快照](https://github.com/wangyr1116/api-portal/blob/delivery/refund-split/docs/FAULT_SUITE.md)检查异步工单的分流。全部快照都由固定流程处理。另一次使用真实模型 API 的[四场景实验](https://github.com/wangyr1116/wangyr1116/blob/main/docs/refund-retry-comparison.md)单独比较了固定重试、纯 Agent 和混合模式。
 
