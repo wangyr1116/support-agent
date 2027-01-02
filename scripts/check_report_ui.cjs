@@ -128,6 +128,39 @@ async function main() {
     }
     console.log('reply + merchant follow-up + targeted read + reopen: 1 deep inspection');
     await w.click('.solutions [data-sync]');
+    await w.waitForSelector('#prepareReply:visible');
+    const extra=w.locator('#arrivalReview');
+    assert.equal(await extra.evaluate(el=>el.open),false);
+    assert.equal(await w.locator('#deep').isVisible(),false);
+    assert.match(await w.locator('#successNext').innerText(),/回复商家/);
+    assert.equal(inspections.filter(r=>r.deep).length,1);
+    if(!live){
+      // Simulate an inconclusive optional analysis, without calling a provider.
+      await w.route('**/inspect',async route=>{
+        if(!route.request().postDataJSON()?.deep)return route.continue();
+        const response=await route.fetch(), payload=await response.json();
+        Object.assign(payload.data,{agent_case:true,audit:{result:'insufficient',reason:'语义复核'}});
+        await route.fulfill({response,json:payload});
+      });
+      await extra.locator('summary').first().click();
+      await w.click('#deep');
+      await w.getByText('暂无额外的到账信息').waitFor();
+      assert.equal(await w.getByText('请人工核对原始记录').count(),0);
+      assert(await w.locator('#prepareReply').isVisible());
+      await extra.locator('summary').first().click();
+      await w.route('**/dialog',async route=>{
+        const response=await route.fetch(),payload=await response.json();
+        payload.balanced=false;
+        await route.fulfill({response,json:payload});
+      });
+      await w.locator('#successNext[data-phase=unbalanced]').waitFor({timeout:6000});
+      assert(await w.locator('#prepareReply').isHidden());
+      assert(await w.locator('[data-send=result]').isDisabled());
+      assert(await w.locator('#deep').isVisible());
+      await w.unroute('**/dialog');
+      await w.waitForSelector('#prepareReply:visible');
+      console.log('success, optional review failure, amount mismatch and recovery OK');
+    }
     await w.click('.solutions #prepareReply');
     await w.click('[data-send=result]');
     await p.getByText('确认解决',{exact:true}).click();
