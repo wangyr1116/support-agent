@@ -69,10 +69,16 @@
     .syncAction{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:grid;justify-items:start;gap:5px}
     .lab .checks p{margin:6px 0}
     .lab .history>div{padding:10px 12px;background:#f4f8f8;border-radius:8px;margin-top:8px}
-    .lab .history{max-height:245px;overflow:auto}.lab .history:empty{display:none}
+    .lab .history{overflow:visible}
+    .lab .desk .solutions[hidden],.lab #releaseJob[hidden]{display:none!important}
+    .lab .history .finding{border-left:4px solid #08786e;background:#eef8f5;padding:15px 18px}
+    .lab .finding h3{font-size:18px;margin:6px 0;line-height:1.45}
+    .lab .solutions #releaseJob{display:block;margin:12px 0 16px}
+    .lab .finding small{color:#366963}
+    .lab .finding details{margin-top:10px}.lab .history:empty{display:none}
     .lab #follow .secondary{font-size:13px;padding:6px 10px;min-height:34px}
     .lab .step{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}
-    .lab textarea{min-height:104px}.lab .pick code{overflow-wrap:anywhere}
+    .lab textarea{min-height:104px}.lab .pick code{overflow-wrap:anywhere}.lab .pick:has(.badge){flex-wrap:wrap;gap:5px}.lab .pick .badge{white-space:normal;max-width:100%}
     @media(min-width:1001px){.lab>section:first-child,#proof{position:sticky;top:12px;max-height:calc(100vh - 28px);overflow:auto}}
     @media(max-width:1000px){main.lab{grid-template-columns:minmax(0,1fr) minmax(270px,38%)}.lab>section:first-child{grid-column:1/-1}.lab #ticketList{display:flex;overflow:auto;gap:8px}.lab .ticket{flex:0 0 225px}.lab .card{margin-bottom:0}}
     @media(max-width:720px){main.lab{grid-template-columns:minmax(0,1fr);padding:10px;gap:10px}body:has(main.lab) header{gap:0}.lab #follow{padding:14px}.lab #proof{grid-row:3}.lab #ticketList{max-height:108px}}
@@ -125,7 +131,7 @@
     .solution{padding:11px 12px;border:1px solid #dbe7e8;border-radius:9px;margin:8px 0;font-size:13px}
     .solution p{margin:5px 0 8px;color:#52686a}
     .solution .statusline small{color:#52686a}
-    .solution[data-kind=sync] small{color:#8a5410}
+    .solution[data-kind=recovery] small,.solution[data-kind=sync] small{color:#8a5410}
     .solutions .replayBox{margin-top:8px}
     .solutions summary{cursor:pointer;color:#12676c;font-weight:600;font-size:13px}
     .solutions .row{gap:6px}
@@ -176,6 +182,7 @@
   <section>
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">工单列表</h2><button class="secondary" onclick="loadTickets()">刷新</button></div>
+      <div class="row" id="groups" style="margin-top:12px" hidden><button data-group="business">业务工单</button><button class="secondary" data-group="api">接口示例</button></div>
       <div id="ticketList" class="muted">加载中…</div>
     </div>
     <details class="card">
@@ -259,7 +266,8 @@
 <aside id="proof" hidden></aside></main>
 
 <script>
-if((location.host==='127.0.0.1:18746')){
+const localLab=location.hostname==='127.0.0.1'&&Number(location.port)>=18746&&Number(location.port)<=18765;
+if(localLab){
   document.querySelector('main').className='lab';
   document.getElementById('proof').hidden=false;
   document.querySelector('details').hidden=true;
@@ -289,19 +297,33 @@ async function api(url, options) {
   return body.data;
 }
 let lastList='', listRequest=0;
-if(location.host==='127.0.0.1:18746'){
+let group=currentTicket?.startsWith('API-')?'api':'business';
+elGroups();
+function elGroups(){
+  document.querySelectorAll('[data-group]').forEach(b=>b.onclick=async()=>{
+    group=b.dataset.group;await loadTickets();
+    if(tickets.length)await selectTicket(tickets[0].ticket_id);
+  });
+}
+if(localLab){
   setInterval(()=>loadTickets(true),4000);
 }
 async function loadTickets(background=false) {
   const requestNo=++listRequest;
   try {
     const base=await api('/api/m3/tickets');
-    if((location.host==='127.0.0.1:18746')){
+    if((localLab)){
       document.title=document.querySelector('header h1').textContent='技术支持工作台';
       // Keep the ambiguity and timeout cases together at the top of the demo.
       const timeoutIndex=base.findIndex(t=>t.ticket_kind==='async_refund');
-      if(timeoutIndex>1) base.splice(1,0,base.splice(timeoutIndex,1)[0]);
-      base.push(...await api('/api/m3/examples'));
+      if(timeoutIndex>1&&base.length===5)base.splice(1,0,base.splice(timeoutIndex,1)[0]);
+      const examples=await api('/api/m3/examples');
+      document.getElementById('groups').hidden=false;
+      document.querySelectorAll('[data-group]').forEach(b=>{
+        b.className=b.dataset.group===group?'':'secondary';
+        b.textContent=b.dataset.group==='business'?'业务工单 '+base.length:'接口示例 '+examples.length;
+      });
+      if(group==='api')base.splice(0,base.length,...examples);
     }
     if(requestNo!==listRequest)return;
     const snapshot=JSON.stringify(base.map(t=>[t.ticket_id,t.status,t.order_no]));
@@ -314,11 +336,14 @@ async function loadTickets(background=false) {
         <span class="badge">${esc(({payment:'付款异常',user_api:'用户接口',async_refund:'异步退款异常',user_report:'主动报障'})[t.ticket_kind] || '失败记录')}</span>
         <span class="ref">#${esc(t.ticket_id.slice(-6))}</span><b>${esc(t.ticket_id)}</b>
         ${({investigating:'调查中',pending_user_verification:'待确认',resolved:'已解决'})[t.status]||''}
-        <small>${esc(t.ticket_kind==="async_refund"&&t.description?.includes("GATEWAY_TIMEOUT")?"退款提交超时，待核对":t.description)}</small>
+        <small>${t.ticket_kind==='async_refund'&&t.refund_id?'尾号 '+esc(t.refund_id.slice(-6))+' · ':''}${esc(t.ticket_kind==="async_refund"&&t.description?.includes("GATEWAY_TIMEOUT")?"退款提交超时，待核对":t.description)}</small>
       </button>`).join('') : '<span class="muted">暂无工单</span>';
   } catch (e) { if(background||requestNo!==listRequest)return; document.getElementById('ticketList').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
 }
 async function selectTicket(id) {
+  if(localLab&&id===currentTicket&&boundTicket===id&&sessions.get(id)?.reply){
+    await syncChat();return;
+  }
   currentTicket = id;
   const version = ++selectionVersion;
   openFollow(id);
@@ -407,14 +432,14 @@ const el=id=>document.getElementById(id);
 const sessions=new Map();
 function conversationRows(messages){
   return messages.map(m=>'<div style="margin:8px 0;padding:10px 12px;border-radius:8px;white-space:pre-wrap;background:'+
-    (m.kind==='supplement'?'#eef3f9':'#e9f7f2')+'"><b>'+({reply:'技术支持',result:'处理结果',supplement:'商家补充'})[m.kind]+
+    (['supplement','comment'].includes(m.kind)?'#eef3f9':'#e9f7f2')+'"><b>'+({reply:'技术支持',result:'处理结果',supplement:'商家补充',comment:'商家回复'})[m.kind]+
     '</b>　<small>'+esc(m.sent_at.slice(11,19))+'</small><br>'+esc(m.body)+'</div>').join('');
 }
 const contact=el('supportChat');
 let readingChat=false, boundTicket='', chatSnapshot='';
 function openChat(id){
   const t=tickets.find(x=>x.ticket_id===id);
-  boundTicket=location.host==='127.0.0.1:18746'&&['user_report','async_refund','payment'].includes(t?.ticket_kind)?id:'';
+  boundTicket=localLab&&['user_report','async_refund','payment'].includes(t?.ticket_kind)?id:'';
   contact.dataset.order='';
   contact.hidden=!boundTicket;
   document.getElementById('toChat').hidden=!boundTicket;
@@ -429,7 +454,7 @@ function openChat(id){
 }
 function chatUrl(id){return '/api/m3/tickets/'+encodeURIComponent(id)+'/dialog'}
 function canSubmit(s){
-  if(s?.payment)return ['paid','rejected'].includes(s.payment.state);
+  if(s?.payment)return s.paymentChecked===s.payment.state&&['paid','rejected'].includes(s.payment.state);
   return s?.reply?.state==='diagnosis'&&['succeeded','failed'].includes(s.reply.evidence.status)
     &&!s.busy&&!s.error&&!s.checking&&!s.probing&&!s.running;
 }
@@ -437,6 +462,7 @@ async function syncChat(){
   const id=boundTicket;
   if(!id||id!==currentTicket||readingChat)return;
   readingChat=true;
+  const observedReply=sessions.get(id)?.reply;
   try{
     const r=await fetch(chatUrl(id));
     if(!r.ok)throw Error();
@@ -444,20 +470,50 @@ async function syncChat(){
     if(id!==currentTicket||id!==boundTicket)return;
     const stamp=id+':'+data.version+':'+data.status+':'+data.payment?.state;
     if(data.payment&&stamp!==chatSnapshot){
-      const s=sessions.get(id);s.payment=data.payment;draw(s);
+      const s=sessions.get(id);
+      if(s.payment?.state!==data.payment.state){
+        if(s.paymentChecked)contact.querySelector('output').textContent='付款状态已更新，请重新核对。';
+        s.paymentChecked=null;
+      }
+      s.payment=data.payment;draw(s);
     }
     if(chatSnapshot!==stamp){
       chatSnapshot=stamp;
       contact.dataset.version=data.version;
       const last=data.messages.at(-1);
-      document.getElementById('toChat').textContent=last?.kind==='supplement'?'查看商家补充 ↓':'与商家沟通 ↓';
+      document.getElementById('toChat').textContent=last?.kind==='comment'?'查看商家回复 ↓':last?.kind==='supplement'?'查看商家补充 ↓':'与商家沟通 ↓';
       contact.dataset.order=data.order_no||'';
       contact.querySelector('article').innerHTML=conversationRows(data.messages)||'暂无往来消息';
       contact.querySelector('small').textContent=({submitted:'已提交',investigating:'调查中',pending_user_verification:'待商家确认',resolved:'已解决'})[data.status];
       contact.querySelector('footer').hidden=['resolved','pending_user_verification'].includes(data.status);
       if(data.order_no)contact.querySelector('small').textContent+=' · '+data.order_no;
     }
-    contact.querySelector('[data-send="result"]').disabled=!canSubmit(sessions.get(id));
+    // Check every poll, including when a correction arrived during an ongoing read.
+    const open=sessions.get(id), ev=open?.reply?.evidence;
+    const change=data.messages.findLast(m=>m.kind==='supplement');
+    const changed=change&&(ev?.message_id??0)<change.id&&open?.lastSupplement!==change.id;
+    const rebound=data.supports_comments&&ev?.revision!=null&&
+      (open?.reply?.snapshot?data.binding_revision!==ev.revision:data.binding_revision!=null);
+    if(open?.reply&&open.reply===observedReply&&!open.busy&&!open.probing&&!open.running&&!open.checking){
+      if(data.ticket_kind==='user_report'&&data.order_no?.startsWith('PAY-')&&(changed||rebound)){
+        open.lastSupplement=change?.id;
+        open.reply=null;open.error='商家已补充信息或退款关联已更改，请重新查询。';open.log=[];
+        open.draft=null;open.edited=false;open.research=[];open.timeline=null;open.hasInvestigation=false;
+        contact.querySelector('textarea').value='';draw(open);
+      }else if(open.reply.snapshot&&data.refund_status&&ev.status!==data.refund_status){
+        el('followNote').textContent='退款状态已变化，请刷新退款记录。';
+        el('controls').querySelectorAll('[data-sync],#releaseJob,#deep,#challenge').forEach(b=>b.disabled=true);
+      }
+    }
+    const paymentAction=el('fillPayment');
+    if(paymentAction)paymentAction.closest('.solutions').hidden=contact.querySelector('footer').hidden;
+    const check=el('balanceCheck'),prepare=el('prepareReply');
+    if(check&&prepare){
+      check.textContent=data.balanced?'金额核对通过 · 订单预占和累计退款与逐笔记录一致。':'订单金额尚未核实，请刷新退款记录。';
+      prepare.hidden=!data.balanced||contact.querySelector('footer').hidden;
+      prepare.closest('.checkedResult').hidden=prepare.hidden;
+    }
+    contact.querySelector('[data-send="result"]').disabled=!canSubmit(sessions.get(id))||data.balanced===false;
   }catch{if(id===currentTicket)contact.querySelector('output').textContent='消息暂时不可用'}
   finally{readingChat=false}
 }
@@ -485,7 +541,11 @@ contact.querySelector('[data-import]').onclick=()=>{
 };
 setInterval(syncChat,2500);
 function openFollow(id){
-  if(!sessions.has(id)) sessions.set(id,{id,log:[]});
+  const prev=sessions.get(id);
+  const reusable=localLab&&prev?.reply?.snapshot&&!prev.error&&Date.now()-prev.loadedAt<29*60*1000;
+  if(!prev||(!reusable&&!(prev.busy||prev.checking||prev.probing||prev.running))){
+    sessions.set(id,{id,log:[],draft:prev?.edited?prev.draft:null,edited:prev?.edited});
+  }
   const s=sessions.get(id);
   draw(s);
   if(!el('proof').hidden&&!s.reply&&!s.busy&&!s.error&&tickets.find(t=>t.ticket_id===id)?.ticket_kind==='async_refund')sendFollow(s,{},'查询退款进度');
@@ -501,7 +561,7 @@ function operationMenu(s,group=document.createElement('div')){
   ops.append(group);
   const add=(label,fn)=>{
     const btn=document.createElement('button');
-    btn.className='secondary';btn.textContent=label;btn.onclick=fn;group.append(btn);
+    btn.className='secondary';btn.textContent=label;btn.onclick=fn;group.append(btn);return btn;
   };
   const copy=async text=>{
     try{await navigator.clipboard.writeText(text);el('followNote').textContent='已复制。'}
@@ -510,13 +570,22 @@ function operationMenu(s,group=document.createElement('div')){
   add('复制工单号',()=>copy(s.id));
   const r=s.reply;
   if(r?.actions?.includes('copy_handoff'))add('复制复核摘要',()=>copy('工单 '+s.id+' · '+r.message));
+  if(r?.can_reselect){const change=add('改选退款',()=>{
+    if(confirm('撤销本工单的退款关联并重新选择？已完成的业务操作不会撤销。')){
+      s.draft=null;s.edited=false;
+      sendFollow(s,{reselect:true},'重新选择退款');
+    }
+  });change.dataset.change='1';change.disabled=!!(s.probing||s.busy||s.running||s.checking);}
   if(r?.actions?.includes('restart'))add('重新核对退款',()=>sendFollow(s,{},'重新核对退款'));
   return ops;
 }
 function solutions(s,r,path){
   const block=document.createElement('section');block.className='solutions';
   block.innerHTML='<h3>建议处理方案</h3>';
-  for(const item of r.operations){
+  for(const option of r.operations){
+    const item=option.id==='conflict'&&r.message?.includes('请求标识不一致')
+      ? {...option,title:'核实首次请求与重试记录',note:'请求标识与退款记录不一致。核对两次请求的时间和编号，确认是否对应同一笔退款。',draft:'请提供首次申请与重试的请求编号和时间，方便核对两次操作是否对应同一笔退款。请先不要重复提交。'}
+      : option;
     if(item.executor==='replay'){
       const replay=replayPanel(s,r,path,item.note);
       replay.querySelector('#simulate').textContent=item.button;
@@ -562,6 +631,13 @@ function solutions(s,r,path){
     card.dataset.action=item.id;block.append(card);
   }
   block.updateOrder=()=>{
+    if(path==='/inspect'&&r.snapshot){
+      block.hidden=!s.hasInvestigation;
+      if(r.evidence?.status==='pending'){
+        block.hidden=!s.hasInvestigation||!block.querySelector('[data-kind=recovery]');
+        return;
+      }
+    }
     const order=s.suggestion?.order;
     const items=Array.from(block.querySelectorAll('[data-action]'));
     const ranked=order?.length===items.length&&items.every(i=>order.includes(i.dataset.action));
@@ -634,24 +710,27 @@ function drawApi(s,t){
   el('followHead').querySelector('.badge').textContent=t.request_id;
   el('proof').innerHTML='<div class="card"><h2>核对记录</h2><h3>请求字段</h3>'+esc(t.fields.join('、')||'未提供字段')+'<h3>接口响应 · HTTP '+esc(t.status_code||422)+'</h3><code>'+esc(t.detail)+'</code>'+(t.status_code===422?'<h3>接口要求</h3>email 必填，值须符合邮箱格式。':'')+'</div>';
   const desk=document.createElement('div');desk.className='desk';el('controls').replaceChildren(desk);
-  desk.innerHTML='<div class="outcome wait"><h3>'+esc(t.description)+'</h3><p>'+esc(t.advice)+'</p></div><div class="step"><h3>核对接口记录</h3><div role="log"></div><form class="row"><input maxlength="120" required placeholder="为什么返回 422？能复测吗？"><button>询问 Agent</button></form><small class="muted">Agent 选择核对项，程序根据请求记录回答。请只输入合成数据。</small></div>';
-  for(const [who,text] of s.log){
-    const line=document.createElement('p');line.textContent=(who?'你 · ':'核对结果 · ')+text;desk.querySelector('[role=log]').append(line);
-  }
-  const form=desk.querySelector('form');
-  form.querySelector('button').disabled=!!s.busy;
-  form.onsubmit=async e=>{
-    e.preventDefault();const question=form.querySelector('input').value.trim();if(!question||s.busy)return;
-    s.busy=true;s.log.push(['mine',question]);draw(s);
-    try{const d=await api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/api-check',{method:'POST',body:JSON.stringify({question})});s.log.push(['',d.answer])}
-    catch{s.log.push(['','未能读取记录，请稍后再试。'])}
+  desk.innerHTML='<div class="outcome wait"><h3>'+esc(t.description)+'</h3><p>核对请求字段、接口响应和复测条件。</p></div><div class="statusline"><button id="checkApi"></button><span role="status"></span></div>';
+  const run=desk.querySelector('#checkApi');
+  run.disabled=!!s.busy;
+  run.textContent=s.busy?'查证中…':s.apiResult?'重新查证':'一键查证';
+  desk.querySelector('[role=status]').textContent=s.apiError||'';
+  run.onclick=async()=>{
+    if(s.busy)return;
+    s.busy=true;s.apiError='';s.apiResult=null;s.chain=null;draw(s);
+    try{
+      const data=await api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/api-check',{method:'POST',body:JSON.stringify({question:'核对 HTTP '+t.status_code+' 的请求字段、接口响应和复测条件'})});
+      s.apiResult=data.answer;
+    }catch{s.apiError='记录读取失败，请重试。'}
     finally{s.busy=false;draw(s)}
   };
+  if(!s.apiResult)return;
+  desk.querySelector('.outcome p').textContent=s.apiResult;
   if(t.operations)desk.append(solutions(s,t,'/api-check'));
   else if(Object.keys(t.plans).length)desk.querySelector('.outcome').append(replayPanel(s,t,'/api-check','在本地测试接口对比修改前后的响应，不创建用户。'));
   else{const note=document.createElement('p');note.textContent='暂不能复测 · 缺少邮箱值，请联系接入方补充。';desk.querySelector('.outcome').append(note)}
   const reply=document.createElement('div');reply.className='step';reply.innerHTML='<label for="draft">给接入方的回复</label><textarea id="draft"></textarea><button class="secondary">复制回复</button>';desk.append(reply);
-  const draft=el('draft');draft.value=s.draft??(t.operations?'您好，创建用户时接口返回了 HTTP '+t.status_code+'。'+(t.plans.rename_email?t.advice:''):t.advice);draft.oninput=()=>s.draft=draft.value;
+  const draft=el('draft');draft.value=s.draft??('您好，创建用户时接口返回了 HTTP '+t.status_code+'。'+t.advice);draft.oninput=()=>s.draft=draft.value;
   mountMenu(operationMenu(s));
   reply.querySelector('button').onclick=async()=>{try{await navigator.clipboard.writeText(draft.value);el('followNote').textContent='已复制。'}catch{draft.select()}};
 }
@@ -673,14 +752,32 @@ function draw(s){
     if(!pay)return;
     const label={paid:'已付款',timeout:'付款结果待确认',rejected:'渠道已拒绝'}[pay.state];
     el('proof').innerHTML='<div class="card"><h2>付款记录</h2>故障单 '+esc(pay.incident)+'<p>订单 '+esc(pay.order_no)+'</p><p>首次响应 · '+(pay.outcome==='timeout'?'超时':'拒绝')+'</p>最新状态 · '+label+'</div>';
-    box.innerHTML='<div class="facts"><b>¥'+(pay.amount/100).toFixed(2)+' · '+label+'</b></div><label for="draft">回复草稿</label><textarea id="draft"></textarea>';
+    box.innerHTML='<div class="facts"><b>¥'+(pay.amount/100).toFixed(2)+' · '+label+'</b></div><button id="checkPay">核对付款记录</button>';
+    const check=el('checkPay');
+    check.onclick=async()=>{
+      check.disabled=true;
+      try{
+        const res=await fetch(chatUrl(s.id));
+        if(!res.ok)throw Error();
+        const data=await res.json();
+        if(!check.isConnected||currentTicket!==s.id)return;
+        s.payment=data.payment;s.paymentChecked=data.payment.state;
+        draw(s);syncChat();
+      }catch{check.textContent='读取失败，重试';check.disabled=false}
+    };
+    if(s.paymentChecked!==pay.state)return;
+    check.textContent='重新核对';
+    const advice={paid:['商家查单已确认付款成功','核对金额后将付款结果提交商家确认。'],timeout:['付款响应超时，尚无最终结果','请商家在订单页查询付款结果，暂勿重复付款。'],rejected:['渠道已拒绝付款','告知商家本次付款未成功，请核对支付方式。']}[pay.state];
+    box.insertAdjacentHTML('beforeend','<section class="solutions"><h3>建议处理方案</h3><div class="solution"><b>'+advice[0]+'</b><p>'+advice[1]+'</p><button id="fillPayment">填写回复</button></div></section><label for="draft">回复草稿</label><textarea id="draft"></textarea>');
+    el('fillPayment').closest('.solutions').hidden=contact.querySelector('footer').hidden;
+    el('fillPayment').onclick=()=>{contact.querySelector('[data-import]').click();contact.scrollIntoView({block:'center'})};
     el('draft').value={paid:'已核对原订单，付款成功，无需再次支付。',timeout:'付款结果尚未确认，请在收银台查询原订单，暂勿重复付款。',rejected:'渠道已拒绝本次付款，请核对支付方式。'}[pay.state];
     return;
   }
   if(!el('proof').hidden){
     const ev=r?.evidence||{};
     el('proof').innerHTML='<div class="card"><h2>工单证据</h2><div class="muted">工单编号</div><code>'+esc(s.id)+'</code><h3>核对进度</h3>'+esc(s.busy?'读取中…':s.error?'记录已失效，请重新查询':r?.state==='diagnosis'?r.message:r?.state==='manual_handoff'?'待人工核实':ev.candidates?'查到 '+ev.candidates.length+' 笔候选，等待确认。':'查询后显示对应的退款记录。')+(!s.busy&&!s.error&&ev.refund_id?'<h3>订单号</h3>'+esc(ev.order_no)+'<h3>退款编号</h3>'+esc(ev.refund_id):'')+'</div>';
-    if(t?.ticket_kind==='user_report'&&!s.busy&&!s.error)reportDraft(s,box);
+    if(t?.ticket_kind==='user_report'&&r&&!r.snapshot&&!s.busy&&!s.error)reportDraft(s,box);
   }
   for(const [who,msg] of s.log){
     const line=document.createElement('div');
@@ -695,12 +792,21 @@ function draw(s){
   }
   if(!s.error&&r?.snapshot){renderDesk(s,box);return}
   if(!el('proof').hidden){
-    if(!s.error&&r?.operations?.length)box.append(solutions(s,r,'/inspect'));
+    if(!r&&!s.error){button('一键查证',{});return}
+    if(!s.error&&r?.operations?.length&&!r.evidence?.details){
+      const options=solutions(s,r,'/inspect');
+      box.prepend(options);
+    }
     mountMenu(operationMenu(s));
   }
   if(s.error||!r||['diagnosis','manual_handoff'].includes(r.state)){
     if(!s.error&&r?.actions?.includes('restart'))return;
-    button(r?'重新查询':'查询退款进度',{});return;
+    button(r||s.error?'重新查询':'一键查证',{});return;
+  }
+  function itemLabel(id,i){
+    const d=r.evidence.details?.find(row=>row.refund_id===id);
+    const caption=d?' · ¥'+(d.amount_minor/100).toFixed(2)+' · '+String(d.created_at).slice(0,19).replace('T',' ')+' · 尾号 '+id.slice(-6):'';
+    return '<span class="badge">第 '+(i+1)+' 项'+esc(caption)+'</span><code>'+esc(id)+'</code>';
   }
   if(r.state==='confirm'){
     r.evidence.candidates.forEach((id,i)=>{
@@ -709,19 +815,25 @@ function draw(s){
       item.style.cssText='padding:8px 12px;border-radius:8px;overflow-wrap:anywhere';
       const match=id===r.suggested_id;
       if(match)item.style.background='#e8f5f2';
-      item.innerHTML='<span>第 '+(i+1)+' 项</span><code>'+esc(id)+'</code>'+(match?'<span class="badge">待确认</span>':'');
+      item.innerHTML=itemLabel(id,i)+(match?'<span class="badge">待确认</span>':'');
       box.append(item);
     });
     button('确认，查询这笔',{confirm:true});
     button('不是这笔，重新选择',{confirm:false},'secondary');return;
   }
+  if(r.evidence.details){
+    const tip=document.createElement('p');tip.className='muted';
+    tip.textContent='按申请时间从新到旧排列。先核对金额和尾号，确认后进入排障。';
+    box.append(tip);
+  }
   r.evidence.candidates.forEach((id,i)=>{
     const b=button(id,{refund_id:id},'pick');
-    b.innerHTML='<span class="badge">第 '+(i+1)+' 项</span><code>'+esc(id)+'</code>';
+    b.innerHTML=itemLabel(id,i);
   });
   const form=document.createElement('form');form.className='row';
   form.innerHTML='<input aria-label="回复" maxlength="200" placeholder="试试输入 2 或最新那笔" required><button>发送</button>';
   form.onsubmit=e=>{e.preventDefault();const text=form.firstChild.value.trim();if(text)sendFollow(s,{text},text)};
+  if(r.evidence.details)form.querySelector('input').placeholder='例如：尾号 a12345、30 元、最早那笔';
   box.append(form);
 }
 function reportDraft(s,box){
@@ -729,7 +841,7 @@ function reportDraft(s,box){
   const tail=String(ev.refund_id||r?.suggested_id||'').slice(-6);
   let text='您好，请问您想查询的是哪一笔退款？可以提供退款编号，或告诉我申请时间和金额。';
   if(r?.state==='confirm')text='您好，您想查的是退款编号尾号为 '+tail+' 的这笔吗？';
-  if(r?.state==='manual_handoff')text='您好，目前还无法确认这笔退款的状态，需要进一步人工核实。请暂时不要重复申请。';
+  if(r?.state==='manual_handoff')text=r.message.includes('订单号')?'麻烦提供一下原订单号，方便核实退款进度。':r.message.includes('不在')?'这笔订单下没有找到您提供的退款号，请帮忙核对订单和退款凭证。':'我会再核对一下原始请求，请暂时不要重复申请退款。';
   if(r?.state==='diagnosis')text='您好，退款编号尾号为 '+tail+' 的这笔申请，'+({succeeded:'商家记录显示退款成功。如果还未到账，请提供原支付渠道的入账情况，方便进一步核实。',failed:'记录显示退款失败，具体原因还需要核实。请先不要重复申请。'}[ev.status]||'目前还没有最终结果，请先不要重复申请。');
   const part=document.createElement('div');part.className='step';part.style.order=99;
   part.innerHTML='<label for="draft">回复草稿</label><textarea id="draft"></textarea><button class="secondary">复制回复</button> <small class="muted">可编辑</small>';
@@ -750,10 +862,13 @@ function merchantLog(e){
 function drawTimeline(host,events){
   const root=document.createElement('div');root.id='journey';host.before(root);
   if(!events?.length){root.textContent='暂时读不到时间线，可刷新退款记录。';return}
+  const claims=events.filter(e=>e.direction==='submit').flatMap(e=>(e.logs||[]).filter(l=>l.event==='job_claimed').map(l=>({kind:'claimed',at:l.at})));
+  events=[...events,...claims].sort((a,b)=>a.at.localeCompare(b.at));
   const states={pending:'等待提交',unknown:'结果待核实',processing:'渠道处理中',succeeded:'退款成功',failed:'退款失败'};
   const jobName=j=>({submit_refund:'提交退款',query_refund:'查询进度'}[j]||j);
   const label=e=>{
     if(e.kind==='created')return '商家创建退款单';
+    if(e.kind==='claimed')return 'Worker 领取提交任务';
     if(e.kind==='queued')return jobName(e.job_type)+'任务入队';
     if(e.kind==='job')return jobName(e.job_type)+'任务'+({succeeded:'已完成',retry:'等待重试',dead:'重试已停止'}[e.status]||e.status);
     if(e.kind==='state')return '商家记录更新为「'+(states[e.to_status]||e.to_status)+'」';
@@ -766,10 +881,17 @@ function drawTimeline(host,events){
   <details><summary>时间怎么算？</summary>时间点按商家写入记录的先后排列。同一事务可能先保存状态，再保存响应。请求耗时单独计量，包含收发和解析。每类最多取最近 40 条。</details>`;
   let all=false;
   const btn=root.querySelector('button');
+  const queued=events.find(e=>e.kind==='queued'&&e.job_type==='submit_refund');
+  const submit=events.find(e=>e.direction==='submit');
+  const final=events.find(e=>['succeeded','failed'].includes(e.to_status));
+  const wait=queued?.current==='pending'&&!submit;
+  const stop=final?'':wait?'等待 Worker 领取 · 读取时已排队 '+queued.age_s+' 秒。未发现渠道提交记录。':
+    submit?.http_status===504?'提交超时 · 尚无最终结果，请查原退款。':
+    submit?.http_status===202?'渠道已受理 · 尚未收到最终结果，可主动查单。':'';
   function paint(){
     btn.textContent=all?'只看关键步骤':'全部步骤';btn.setAttribute('aria-expanded',String(all));
     const latest=events.findLast(e=>e.kind==='state');
-    const visible=all?events:events.filter(e=>e.kind==='created'||e.kind==='call'||issues.includes(e));
+    const visible=all?events:events.filter(e=>e.kind==='created'||e.kind==='claimed'||e.kind==='call'||(e.job_type==='submit_refund'&&['queued','job'].includes(e.kind))||issues.includes(e));
     root.querySelector('ol').innerHTML=visible.map(e=>{
       const when=(e.at.slice(0,10)===first?'':e.at.slice(0,10)+' ')+e.at.slice(11,23);
       const duration=e.elapsed_us==null?'':(e.elapsed_us/1000).toFixed(1)+' 毫秒';
@@ -779,7 +901,7 @@ function drawTimeline(host,events){
       ${detail?'<div class="muted">'+esc(detail)+'</div>':''}
       ${merchantLog(e)}
       ${e.request_id||e.job_id||e.error_code||e.error?'<details><summary>查日志用的编号与错误码</summary>'+(e.request_id?'请求编号<code>'+esc(e.request_id)+'</code>':'')+(e.job_id?'任务编号<code>'+esc(e.job_id)+'</code>':'')+esc(e.error_code||e.error||'')+'</details>':''}</li>`;
-    }).join('')+(!all&&latest?'<li><b>最新状态 · '+esc(states[latest.to_status]||latest.to_status)+'</b></li>':'');
+    }).join('')+(stop?'<li class="problem"><b>'+esc(stop)+'</b></li>':'')+(!all&&latest&&!stop?'<li><b>最新状态 · '+esc(states[latest.to_status]||latest.to_status)+'</b></li>':'');
   }
   btn.onclick=()=>{all=!all;paint()};paint();
 }
@@ -789,13 +911,14 @@ function investigation(s,node){
   panel.className='step';
   node.querySelector('[data-do]').parentElement.before(panel);
 
-  panel.innerHTML=`<div class="statusline"><h3>排查退款异常</h3><button id="deep">${document.documentElement.dataset.mode==="rules"?"启动规则排障":"启动 Agent 排障"}</button></div>
+  panel.innerHTML=`<div class="statusline"><h3>排查退款异常</h3><button id="deep">${document.documentElement.dataset.mode==="rules"?"一键查证":"启动 Agent 排障"}</button></div>
     <div class="history" aria-live="polite"></div>
-    <form hidden><label for="challenge">追问这笔退款 · 只读复核</label>
+    <details hidden><summary>补充调查</summary><form><label for="challenge">复核这笔退款</label>
       <div class="row"><input id="challenge" style="flex:1;min-width:140px" maxlength="160" required placeholder="例如，提交超时，怎么又成功了？"><button class="secondary">补查</button></div>
       <small class="muted">按问题重新查商家记录，不向渠道发请求。</small>
-    </form><div class="checks" aria-live="polite"></div>`;
+    </form></details><div class="checks" aria-live="polite"></div>`;
   const hist=panel.querySelector('.history');
+  let renderedFinding=null;
   const sources={journey:'时间线',jobs:'后台任务',channel:'渠道响应',scope:'其他退款'};
   const form=panel.querySelector('form'), checks=panel.querySelector('.checks');
   function topic(q){
@@ -824,7 +947,7 @@ function investigation(s,node){
     }
     if(key==='journey'){
       const calls=(x.timeline||[]).filter(e=>e.kind==='call');
-      if(!calls.length)return '未取得交互时间线，无法核对执行顺序。';
+      if(!calls.length)return (x.timeline||[]).some(e=>e.job_type==='submit_refund'&&e.current==='pending')?'提交任务已入队，等待 Worker 领取。':'未取得交互时间线，无法核对执行顺序。';
       const claimed=calls.flatMap(e=>e.logs||[]).find(l=>l.event==='job_claimed');
       return (claimed?'后台领取任务时间 '+claimed.at.slice(11,19)+'。':'没有找到可关联的领取日志。')+
         calls.slice(-4).map(e=>e.at.slice(11,19)+' '+({query:'查单',submit:'提交',webhook:'回调'}[e.direction]||'交互')).join(' → ')+'。';
@@ -857,9 +980,12 @@ function investigation(s,node){
       const checked=x.attempts.some(a=>a.direction==='query'&&a.http_status===200);
       const facts=[];
       if(timeout)facts.push('提交超时（504）');
+      if(x.attempts.some(a=>a.direction==='submit'&&a.http_status===202))facts.push('渠道已受理（202）');
+      if(x.attempts.some(a=>a.direction==='webhook'))facts.push('已收到回调');
       if(checked)facts.push('查单收到回复（200）');
       add('channel',facts.length?facts.join('，')+'。':'已找到 '+x.attempts.length+' 条渠道交互记录。');
     }else rows.push('<p>尚未取得渠道响应记录。</p>');
+    if(x.runtime)return rows.join('');
     if(x.scope){
       const {sample,other_pending_or_retry_or_dead:n}=x.scope;
       add('scope',!sample?'近期没有任务可供比较。':'最近 '+sample+' 条任务中，'+(n?'另有 '+n+' 笔退款在等待、重试或已停止重试。':'没发现其他退款有等待或重试中的任务。'));
@@ -879,7 +1005,7 @@ function investigation(s,node){
       return steps.join(' → ')+(x.errors.length?'。'+x.errors.map(k=>reason[k]||k).join('、'):'');
     }
     const latest=logs.find(row=>row.data.tool==='deep');
-    form.hidden=!latest;
+    form.closest('details').hidden=!latest;
     if(latest?.data.review_id){
       form.querySelector('small').textContent='追问和最近三轮摘要会发送给外部模型服务。仅输入合成问题，请勿填写个人信息。';
     }
@@ -902,26 +1028,85 @@ function investigation(s,node){
       const body=`${report||('<p>'+esc(fallback)+'</p><button class="source secondary" data-source="'+row.key+'" data-review="'+i+'">核对'+sources[row.key]+'</button>')} <small class="muted">${audit?esc(label):row.data.review?'Agent 选路 · '+(row.data.review==='verified'?'已核对记录':'证据不足'):'本地复核'}</small>`;
       return i?`<details><summary>${esc(row.q)} · ${row.time}</summary>${body}</details>`:`<div class="record"><b>${esc(row.q)}</b> <small class="muted">${row.time}</small>${body}</div>`;
     }).join('');
-    if(latest){
+    if(latest&&renderedFinding!==latest){
+      renderedFinding=latest;
+      panel.querySelector('#deep').textContent='重新查证';
       const x=latest.data;
-      const title=x.missing?.length?'部分记录待核实':x.routes?.some(r=>r.by==='rule')?'排查结果（程序已补查）':'排查结果';
+      const codes=x.attempts.filter(a=>a.direction==='submit').map(a=>a.http_status);
+      const waiting=x.jobs.some(j=>j.job_type==='submit_refund'&&j.status==='pending');
+      const state=s.reply.evidence.status;
+      const oldTitle=state==='succeeded'?'已确认退款成功':state==='failed'?'已确认退款失败':
+        waiting&&!codes.length&&x.trace.includes('jobs')?'提交任务仍在排队，尚未发往渠道':
+        codes.includes(504)&&x.trace.includes('channel')?'提交超时，先核对原单，避免重复退款':
+        codes.includes(202)&&x.trace.includes('channel')?'渠道已受理，等待终态通知或查单确认':
+        x.missing?.length?'部分记录待核实':x.routes?.some(r=>r.by==='rule')?'排查结果（程序已补查）':'排查结果';
+      const rt=x.runtime,terminal=['succeeded','failed'].includes(state);
+      const points={
+        worker_stopped:['任务调度 · 消费线程在领取前停止','任务已到期，领取次数为 0，负责本单的线程已结束。退款还没有发往渠道。','在沙箱补跑原任务。执行前复核任务归属和领取状态，执行后核对渠道结果和订单金额。'],
+        not_due:['任务调度 · 尚未到执行时间','任务已入队，计划执行时间还没到。属于正常等待。','等到调度时间后刷新，无需重启 Worker。'],
+        submit_timeout:['渠道提交 · 返回 504，退款结果待确认','提交请求已发出，但没能及时拿到最终结果。渠道可能已经受理。','查询原退款，避免重复提交。'],
+        unsent_notice:['结果通知 · 渠道尚未发送回调','渠道已受理（202）。模拟渠道投递记录显示通知尚未发送，商家仍未收到结果。','先查原单同步退款结果，再检查通知队列。'],
+        retry_notice:['结果通知 · 回调投递未成功','渠道已受理（202）。模拟渠道投递记录显示通知在等待重试，商家尚未收到结果。','先查原单，再核对投递错误和重试记录。']
+      };
+      const finding=!terminal&&points[rt?.point];
+      const title=finding?finding[0]:oldTitle;
+      const canRecover=state==='pending'&&rt?.recover===true&&(!rt.point||rt.point==='worker_stopped')&&waiting&&!x.attempts.length;
       const audit=x.audit;
       const diagnosis=audit?.result==='passed'
         ? audit.items.map(item=>'<p>'+esc(plain(item.text))+'</p>').join('')
         : audit?'<p>未获得通过审核的诊断，请核对原始记录。</p>':explain(x);
       const badge=audit?audit.reason+' · '+(audit.result==='passed'?'逐句审核通过':'待人工核实'):'';
-      hist.innerHTML=`<div><div class="statusline"><b>${title}</b><small class="muted">${esc(latest.time)}</small></div>
+      const origin=rt?.verified?'Agent 判断 · 记录核对通过':rt?.candidate?'按业务记录核对 · 模型结论未确认':x.provider==='ark'?'调查结果':'规则查证';
+      hist.innerHTML=`<div class="finding"><small>${esc(origin)} · ${esc(latest.time)}</small>
+        <h3>${esc(title)}</h3>
+        ${finding?'<p>'+esc(finding[1])+'</p>':''}
+        <details><summary>查看依据与运行记录</summary>
+        ${rt?.candidate?'<p>模型初判 · '+esc(points[rt.candidate]?.[0]|| (rt.candidate==='uncertain'?'证据不足':'未取得有效判断'))+'</p>':''}
+        ${rt?rt.notes.map(n=>'<p>'+esc(n)+'</p>').join(''):''}
         ${badge?'<small class="muted">'+esc(badge)+'</small>':''}${diagnosis}
-        ${audit?'<details><summary>查看调查依据</summary>'+explain(x)+'</details>':''}
+        ${audit?explain(x):''}</details>
         <button class="source" data-source="journey">核对时间线</button>
         <details><summary>排查过程</summary><small class="muted">${esc(routeNote(x))}</small></details></div>`;
+      const plans=node.querySelector('.solutions:not(.checkedResult)');
+      if(state==='pending'&&plans){
+        plans.innerHTML='<h3>建议处理方案</h3>';
+        if(canRecover||rt?.point==='not_due'){
+          const card=document.createElement('div');
+          card.className='solution';card.dataset.kind='recovery';
+          card.innerHTML=canRecover
+            ? '<div class="statusline"><b>恢复退款任务消费</b><small>会更新原单</small></div><p>在沙箱补跑原任务。执行前复核任务归属和领取状态，执行后核对渠道结果和订单金额。</p>'
+            : '<b>等待调度</b><p>执行时间还没到。到期后刷新退款记录，无需重启 Worker。</p>';
+          plans.append(card);
+        }
+        plans.updateOrder();
+      }
+      if(canRecover&&plans){
+        const r=s.reply;
+        const release=document.createElement('button');
+        release.id='releaseJob';
+        release.textContent='恢复消费并验证原单';
+        plans.querySelector('[data-kind=recovery]').append(release);
+        release.onclick=async()=>{
+          if(s.busy||s.checking||s.probing||s.running||s.reply?.turn!==r.turn)return;
+          if(!confirm('确认启动新的消费线程，处理退款尾号 '+r.evidence.refund_id.slice(-6)+' 的原任务？这将向模拟渠道发起退款并更新原单。'))return;
+          s.checking=true;release.disabled=true;
+          release.textContent='正在恢复消费并核对原单…';
+          let label='恢复未核实，请重新查证';
+          try{
+            const res=await fetch('/api/m3/tickets/'+encodeURIComponent(s.id)+'/release-job',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:r.turn,confirmed:true})});
+            if(res.ok)label='已执行原任务，正在核对结果';
+          }catch{label='连接中断，请刷新原单'}
+          s.checking=false;
+          await sendFollow(s,{action:'refresh'},label);
+        };
+      }
     }
     const proof=el('proof');
     proof.innerHTML=`<div class="card"><div class="statusline"><h2>核对记录</h2><small class="muted">只读</small></div>
       <div class="evidenceNav" role="group" aria-label="记录类型">${Object.entries(sources).map(([key,label])=>`<button data-view="${key}">${label}</button>`).join('')}</div>
       <div id="records">正在读取记录…</div></div>`;
     if(!d){proof.querySelectorAll('button').forEach(b=>b.disabled=true);return}
-    const status={succeeded:'已完成',pending:'待领取',retry:'等待重试',dead:'重试耗尽',running:'执行中'};
+    const status={succeeded:'已完成',pending:'等待 Worker 领取',retry:'等待重试',dead:'重试耗尽',running:'执行中'};
     const records=el('records');
     drawTimeline(records,s.timeline);
 
@@ -1010,11 +1195,11 @@ function investigation(s,node){
     el('proof').querySelectorAll('[data-tool]').forEach(b=>b.disabled=true);
     if(manual==='scope')el('scope').querySelector('[role=status]').textContent='正在读取近期任务…';
     node.querySelectorAll('.replayBox button,.replayBox select').forEach(b=>b.disabled=true);
-    if(deep){s.suggestion=null;s.hasInvestigation=false;node.querySelector('.solutions')?.updateOrder();node.querySelector('.replayBox')?.updateSuggestion()}
-    s.probing=true;operationButtons.forEach(b=>{if(b.dataset.sync||b.dataset.do)b.disabled=true});
+    if(deep){renderedFinding=null;hist.replaceChildren();s.suggestion=null;s.hasInvestigation=false;node.querySelector('.solutions:not(.checkedResult)')?.updateOrder();node.querySelector('.replayBox')?.updateSuggestion()}
+    s.probing=true;node.querySelectorAll('[data-change]').forEach(b=>b.disabled=true);operationButtons.forEach(b=>{if(b.dataset.sync||b.dataset.do)b.disabled=true});
     panel.querySelectorAll('button').forEach(b=>b.disabled=true);
     const turn=s.reply.turn;
-    const note=document.createElement('p');note.textContent=deep?'Agent 正在选择要查的记录…':'正在查询…';if(!manual&&deep)panel.append(note);
+    const note=document.createElement('p');note.textContent=deep?'正在核对任务和渠道记录…':'正在查询…';if(!manual&&deep)panel.append(note);
     try{
       const read=question=>api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/inspect',{method:'POST',body:JSON.stringify({turn,question,deep})});
       const session=key&&s.research.find(r=>r.data.review_id)?.data.review_id;
@@ -1037,7 +1222,7 @@ function investigation(s,node){
       if(turn===s.reply?.turn){
         if(deep){
           s.suggestion=data.recommendation||null;s.hasInvestigation=true;
-          node.querySelector('.solutions')?.updateOrder();node.querySelector('.replayBox')?.updateSuggestion();
+          node.querySelector('.replayBox')?.updateSuggestion();
         }
         if(data.timeline)s.timeline=data.timeline;
         const rows=s.research||[], row={q,data,manual,key,time:new Date().toLocaleTimeString()};
@@ -1047,17 +1232,24 @@ function investigation(s,node){
           s.research=[row,...rows.filter(r=>r.manual!=='review'||++count<=2)];
           s.evidenceTab=key;
           form.querySelector('input').value='';
-          form.querySelector('small').textContent='本地规则复核 · 保留最近三次追问';
+          form.querySelector('small').textContent=session?'已沿用本次调查 · 保留最近三次追问':'本地规则复核 · 保留最近三次追问';
         }else s.research=deep?[row]:[row,...rows.filter(r=>r.manual!==manual)];
         render();
+        if(deep){
+          node.querySelector('.solutions:not(.checkedResult)')?.updateOrder();
+          panel.querySelector('#deep').textContent='重新查证';
+          if(hist.getBoundingClientRect().top<0)hist.scrollIntoView({block:'center'});
+        }
       }
       note.remove();
     }catch{note.textContent='暂时无法查证，请刷新原单。';if(panel.isConnected){if(key)form.querySelector('small').textContent='未取得新证据。请用不含编号的合成问题，或刷新后重新排查。';else if(manual){const msg=el('scope').querySelector('[role=status]');if(msg)msg.textContent='统计更新失败，请稍后重试。'}else if(!deep)el('records').textContent=note.textContent}}
-    finally{form.querySelector('input').disabled=false;s.probing=false;node.querySelectorAll('.replayBox button,.replayBox select').forEach(b=>b.disabled=false);if(panel.isConnected)el('proof').querySelectorAll('[data-tool]').forEach(b=>b.disabled=false);operationButtons.forEach(b=>b.disabled=false);panel.querySelectorAll('button').forEach(b=>b.disabled=false);if(!panel.isConnected&&currentTicket===s.id&&!s.busy)draw(s)}
+    finally{form.querySelector('input').disabled=false;s.probing=false;node.querySelectorAll('[data-change]').forEach(b=>b.disabled=false);node.querySelectorAll('.replayBox button,.replayBox select').forEach(b=>b.disabled=false);if(panel.isConnected)el('proof').querySelectorAll('[data-tool]').forEach(b=>b.disabled=false);operationButtons.forEach(b=>b.disabled=false);panel.querySelectorAll('button').forEach(b=>b.disabled=false);if(!panel.isConnected&&currentTicket===s.id&&!s.busy)draw(s)}
   };
   panel.querySelector('#deep').onclick=()=>ask('提交后为什么还没有结果？其他退款受影响吗？',true);
 
-  render();if(!s.research?.length&&!s.busy)ask('');
+  render();
+  panel.querySelector('#deep').disabled=!!(s.busy||s.probing||s.checking);
+  if(!s.research?.length&&!s.busy)ask('');
 }
 function renderDesk(s,box){
   const r=s.reply,v=r.snapshot,sim=r.simulation;
@@ -1084,27 +1276,27 @@ function renderDesk(s,box){
     select.value=s.scenario||'timeout';
     el('simulate').onclick=()=>{s.scenario=select.value;sendFollow(s,{action:select.value},'模拟复测 · '+select.selectedOptions[0].textContent)};
   }
-  if((location.host==='127.0.0.1:18746')){
+  if((localLab)){
     el('dialog').hidden=true;el('context').hidden=true;
     el('followHead').querySelector('h2').textContent='退款进度';
     el('followHead').querySelector('.badge').textContent='尾号 '+r.evidence.refund_id.slice(-6);
     const state=r.evidence.status;
-    const headline={succeeded:'退款成功',failed:'退款失败',pending:'等待提交',processing:'渠道正在处理',unknown:'等待确认退款结果'}[state];
-    const next={succeeded:'可以把处理结果回复给用户。',failed:'请核实失败原因，再联系用户。',unknown:'请先核对提交和查单记录，避免重复退款。',processing:'等待渠道通知，或向渠道查询原单进度。',pending:'先查看退款申请有没有发出去。'}[state];
+    const headline={succeeded:'退款成功',failed:'退款失败',pending:'等待提交',processing:'等待渠道通知',unknown:'等待确认退款结果'}[state];
+    const next={succeeded:'可以把处理结果回复给用户。',failed:'请核实失败原因，再联系用户。',unknown:'请先核对提交和查单记录，避免重复退款。',processing:'等待渠道通知，或向渠道查询原单进度。',pending:'请检查 Worker 是否已领取提交任务。'}[state];
     const summary=node.querySelector('.facts');summary.style.marginTop='12px';
     node.querySelector('.legacyAdvice')?.remove();
     const notice=s.log.findLast(x=>x[0]==='mine')?.[1]||'';
     const timeout=v.channel_rows.some(a=>a.direction==='submit'&&a.http_status===504);
     summary.className='outcome'+(state==='succeeded'?'':' wait');
     summary.innerHTML=`<h3>${esc(v.currency==='CNY'?(v.amount/100).toFixed(2)+' 元':money(v.amount))} · ${esc(headline)}</h3>
-    ${timeout?'<p>'+(pending?'渠道响应超时。':'提交时曾超时，商家后来确认了结果。')+'</p>':''}
-    <p>${esc(next)}</p>${/限制|中断|未核实/.test(notice)?'<p>'+esc(notice)+'</p>':''}
+    ${timeout?'<p>'+(pending?'渠道响应超时。':'提交时曾超时，现已核实渠道结果。')+'</p>':''}
+    <p>${pending?'点击下方查证，核对提交任务、渠道响应和通知记录。':esc(next)}</p>${/限制|中断|未核实/.test(notice)?'<p>'+esc(notice)+'</p>':''}
     <details><summary>查看订单金额</summary>暂时保留的退款额度 ${esc(money(v.reserved))}<br>累计已退款 ${esc(money(v.settled))}</details>`;
+
     node.querySelector('.warn')?.remove();
     if(node.querySelector('[data-do="hold"]'))node.querySelector('[data-do="hold"]').textContent='标记待跟进';
     node.querySelector('label[for="draft"]').textContent='给用户的回复';
 
-    const canCheck=!r.operations&&['processing','unknown'].includes(r.evidence.status)&&(r.actions?r.actions.includes('sync'):location.port!=='18746');
     if(r.actions?.includes('resume')){
       const resume=document.createElement('button');resume.className='secondary';resume.dataset.do='resume';resume.textContent='恢复处理';
       node.querySelector('[data-do]').parentElement.append(resume);resume.onclick=()=>sendFollow(s,{action:'resume'},'恢复处理');
@@ -1113,33 +1305,10 @@ function renderDesk(s,box){
     const actions=node.querySelector('[data-do]').parentElement;
     actions.querySelector('button').className='secondary';
     actions.querySelector('button').textContent='刷新退款记录';
-    if(canCheck){
-      const btn=document.createElement('button');
-      btn.textContent='向渠道查单并同步';btn.className='secondary';btn.dataset.sync='1';btn.disabled=!!s.checking;actions.append(btn);
-      const help=document.createElement('small');help.className='muted channelHelp';
-      help.textContent='查单会同步原单状态，可能改变预占金额。';
-      actions.after(help);
-      btn.onclick=async()=>{
-        if(s.checking||s.probing||s.busy||s.running)return;
-        if(!confirm('核实退款尾号 '+r.evidence.refund_id.slice(-6)+' 的渠道状态？商家将按渠道结果更新退款记录及预占金额。'))return;
-        s.checking=true;
-        el('proof').querySelectorAll('button').forEach(b=>b.disabled=true);
-        ops.querySelectorAll('button').forEach(b=>b.disabled=true);
-        node.querySelectorAll('button').forEach(b=>b.disabled=true);
-        help.textContent='正在向渠道查询这笔退款…';
-        let label='已发起查单，重新核对商家记录';
-        try{
-          const response=await fetch('/api/m3/tickets/'+encodeURIComponent(s.id)+'/check-channel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:r.turn,confirmed:true})});
-          if(!response.ok)label=response.status===429?'已限制重复查单，请至少间隔一分钟':'查单未核实，请检查门户记录';
-        }catch{label='连接中断，不能确定查单结果'}
-        s.checking=false;
-        await sendFollow(s,{action:'refresh'},label);
-      };
-    }
     const manualBtn=document.createElement('button');
     manualBtn.className='secondary';manualBtn.textContent='核对记录';manualBtn.classList.add('jump');
     manualBtn.onclick=()=>{el('proof').scrollTop=0;el('proof').scrollIntoView({block:'nearest'});el('proof').querySelector('button')?.focus({preventScroll:true})};
-    const available=r.operations?.length?solutions(s,r,'/inspect'):null;
+    const available=r.operations?.length&&(pending||!r.evidence.order_no.startsWith('PAY-'))?solutions(s,r,'/inspect'):null;
     if(available)actions.before(available);
     investigation(s,node);
     const footerActions=document.createElement('div');
@@ -1151,13 +1320,34 @@ function renderDesk(s,box){
       stateNote.textContent=r.hold?'工单待跟进 · 收到渠道结果后再核实。':'工单处理中 · 暂时没有结果时，可以标记待跟进。';
       ops.prepend(stateNote);
     }
-    const help=node.querySelector('.channelHelp');
+
+    const queued=v.job_rows.some(j=>j.job_type==='submit_refund'&&j.status==='pending'&&j.attempts===0);
+    if(state==='pending'&&queued&&!v.channel_rows.length&&r.evidence.order_no.startsWith('PAY-')){
+      summary.querySelector('h3').textContent=summary.querySelector('h3').textContent.replace('等待提交','等待 Worker 领取');
+      summary.querySelector('p').textContent='提交任务已入队，尚未向渠道发起退款。';
+    }
+    if(!pending&&r.evidence.order_no.startsWith('PAY-')){
+      const verify=document.createElement('p');verify.id='balanceCheck';verify.textContent='正在核对订单金额…';
+      summary.append(verify);
+      const reply=document.createElement('button');reply.id='prepareReply';reply.textContent='填写处理结果';reply.hidden=true;
+      reply.onclick=()=>{
+        const field=contact.querySelector('textarea');
+        if(field.value.trim()&&!confirm('替换未发送的消息？'))return;
+        field.value='您好，尾号 '+r.evidence.refund_id.slice(-6)+' 的 '+(v.amount/100).toFixed(2)+' 元退款'+(state==='succeeded'?'已确认成功，订单退款金额已更新，请核对。':'未成功，预留额度已释放，请核对。');
+        field.focus();contact.scrollIntoView({block:'center'});
+      };
+      const verified=document.createElement('section');verified.className='solutions checkedResult';
+      verified.innerHTML='<h3>建议处理方案</h3><div class="solution"><b>回复商家</b><p>核对退款结果与金额后，将处理结果交给商家确认。</p></div>';
+      verified.querySelector('.solution').append(reply);
+      verified.hidden=true;
+      node.querySelector('.history').parentElement.after(verified);
+    }
     summary.append(actions);
-    if(help)summary.append(help);
-    summary.append(manualBtn);
+
+    if(state!=='pending')ops.append(manualBtn);
     mountMenu(ops);
     const investigationPanel=node.querySelector('.history').parentElement;
-    if(available)investigationPanel.after(available);
+    if(available){available.updateOrder();investigationPanel.after(available);}
     else if(r.plans&&Object.keys(r.plans).length){
       investigationPanel.after(replayPanel(s,r,'/inspect','使用独立的 30 元测试单，不改原单。'));
     }else if(r.plans&&pending){
@@ -1191,7 +1381,7 @@ function renderDesk(s,box){
   }
   const draft=el('draft');
   if(s.lastStatus!==r.evidence.status){s.draft=null;s.lastStatus=r.evidence.status}
-  draft.value=s.draft??((location.host==='127.0.0.1:18746')&&pending?'您好，我们已收到您的退款申请，正在核实处理进度。请先保留原申请，无需再次提交。':r.draft);draft.oninput=()=>s.draft=draft.value;
+  draft.value=s.draft??((localLab)&&pending?'您好，我们已收到您的退款申请，正在核实处理进度。请先保留原申请，无需再次提交。':r.draft);draft.oninput=()=>s.draft=draft.value;
   el('copyReply').onclick=async()=>{try{await navigator.clipboard.writeText(draft.value);el('followNote').textContent='已复制，请核对后发送。'}catch{draft.select();el('followNote').textContent='请按 Ctrl+C 复制。'}};
 }
 async function sendFollow(s,body,label){
@@ -1204,7 +1394,10 @@ async function sendFollow(s,body,label){
   try{
     const r=await api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/followup',{method:'POST',body:JSON.stringify(body)});
     if(r.ticket_id!==s.id)throw Error('工单不匹配');
-    s.reply=r;
+    if(s.reply?.evidence?.refund_id!==r.evidence?.refund_id){
+      s.lastStatus=null;s.research=[];s.timeline=null;s.hasInvestigation=false;
+    }
+    s.reply=r;s.loadedAt=Date.now();
     s.log.push(['',r.message]);
     if(r.state==='diagnosis'&&el('proof').hidden)s.log.push(['','订单 '+r.evidence.order_no+' · 退款 '+r.evidence.refund_id+' · '+r.evidence.status]);
   }catch(e){s.error='续查未完成，请重新查询以核对最新记录。'}

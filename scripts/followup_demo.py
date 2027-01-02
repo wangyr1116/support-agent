@@ -12,11 +12,14 @@ sys.path.insert(0, str(root))
 
 
 def main():
-    port = 18746
+    port = int(os.environ.get("DEMO_SUPPORT_PORT", "18746"))
     import m2_store
     from api import app
+    import refund_followup
+    from demo_report import resolve
+    refund_followup.report_resolver = resolve
 
-    from demo_investigation import inspect, check_channel, ticket_actions
+    from demo_investigation import inspect, check_channel, ticket_actions, release_job
 
     from case_plans import api_action, list_api, refund_plans
 
@@ -30,6 +33,7 @@ def main():
 
     app.post("/api/m3/tickets/{ticket_id}/inspect")(inspect)
     app.post("/api/m3/tickets/{ticket_id}/check-channel")(check_channel)
+    app.post("/api/m3/tickets/{ticket_id}/release-job")(release_job)
     from demo_messages import install_support
     install_support(app)
     m2_store.init_db()
@@ -51,7 +55,7 @@ def main():
         if (
             request.method == "POST"
             and path.startswith("/api/m3/tickets/")
-            and path.endswith(("/followup", "/inspect", "/check-channel", "/api-check", "/dialog"))
+            and path.endswith(("/followup", "/inspect", "/check-channel", "/release-job", "/api-check", "/dialog"))
             and request.headers.get("origin") == f"http://127.0.0.1:{port}"
         ):
             return await call_next(request)

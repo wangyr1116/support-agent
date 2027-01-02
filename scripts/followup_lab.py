@@ -105,8 +105,10 @@ def main():
             if "--demo" in sys.argv:
                 from demo_messages import install_portal
                 from app.demo_payments import register
-                register(app, f"http://127.0.0.1:{p}")
+                from app.demo_flow import install as install_flow
                 secret = secrets.token_hex(32)
+                origin = f"http://127.0.0.1:{p}"
+                register(app, origin, install_flow(app, origin, secret))
                 install_portal(app, secret, f"http://127.0.0.1:{p}")
             server = uvicorn.Server(
                 uvicorn.Config(
@@ -197,7 +199,8 @@ def main():
                 with serve(m.channel_app) as channel:
                     m.CHANNEL_BASE_URL = channel
                     m.settle_channel_batch(0)
-                    print(f"商家门户 http://127.0.0.1:{p}/report?ticket={tid}", flush=True)
+                    print(f"商家门户 http://127.0.0.1:{p}/", flush=True)
+                    print(f"工作台 http://127.0.0.1:{env.get('DEMO_SUPPORT_PORT','18746')}/m3", flush=True)
                     env["DEMO_DIALOG_TOKEN"] = secret
                     env["LAB_QUERY_TICKET"] = tid
                     sp.run(

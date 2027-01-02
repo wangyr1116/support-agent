@@ -18,6 +18,9 @@ def exercise(mode, portal):
     key = uuid.uuid4().hex
     with serve(m.channel_app) as channel:
         m.CHANNEL_BASE_URL = channel
+        if mode == "boundary":
+            from verify_refund_boundary import check
+            return check(m, portal, sql)
         configure(
             key,
             outcome={"failure": "failure", "timeout": "hold", "waiting": "hold"}.get(

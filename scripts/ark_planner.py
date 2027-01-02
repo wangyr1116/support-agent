@@ -54,7 +54,7 @@ def choose_native(views, options, stats=None):
     ):
         raise RouteError("invalid_choice")
     prompt = (
-        "Synthetic refund timeout. Verify channel responses, scope across other refunds, and worker execution (jobs OR logs). "
+        "Synthetic refund progress investigation. Verify channel responses, scope across other refunds, and worker execution (jobs OR logs). "
         "Call exactly one available tool for the next missing fact. Previous observations: "
         + json.dumps(views)
     )

@@ -16,10 +16,10 @@ from portal_client import PortalClient
 from refund_followup import investigate
 
 if __package__:
-    from .action_registry import refund_options, permits
+    from .action_registry import refund_options, permits, demo_ticket
     from .case_plans import refund_plans
 else:
-    from action_registry import refund_options, permits
+    from action_registry import refund_options, permits, demo_ticket
     from case_plans import refund_plans
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -200,6 +200,122 @@ def first_review(ticket_id, body, now, data):
     data["audit"] = result
 
 
+def assess_runtime(obs):
+    job = obs["job"]
+    calls = obs["calls"]
+    elapsed = obs["heartbeat_age_ms"]
+    due = obs["others_due"]
+    notes = [f"其他已到期、未领取的退款提交任务 {due} 笔。"]
+    recover = False
+    if job["status"] == "pending" and not calls:
+        notes.append(f"任务已入队 {job['age']} 秒，尝试 {job['attempts']} 次。")
+        if job["due"] == 0:
+            notes.append("尚未到调度时间，等待任务到期。")
+        elif obs["alive"] is True:
+            notes.append("消费线程仍在运行，请观察下一次领取记录。")
+        elif job["due"] == 1 and obs["alive"] is False and elapsed is not None and elapsed >= 1000 and job["attempts"] == 0:
+            notes.append(f"任务已到期，负责本笔退款的消费线程已结束，最后心跳距今 {elapsed/1000:.1f} 秒。未发现渠道提交，可恢复该消费线程。")
+            recover = True
+        else:
+            notes.append("消费状态尚未核实，请检查心跳和调度记录。")
+    else:
+        for call in calls:
+            if call["direction"] == "submit":
+                us = call.get("demo_elapsed_us")
+                if us is not None:
+                    notes.append(f"提交请求耗时 {us/1000:.1f} 毫秒。")
+                if call["http_status"] == 504:
+                    notes.append("504 无法区分网络故障和渠道处理延迟。")
+        if not any(c["direction"]=="webhook" for c in calls):
+            rows = obs["delivery"]
+            if len(rows)==1 and rows[0]["status"]=="pending" and rows[0]["attempts"]==0:
+                notes.append("模拟渠道已有通知待发送，投递次数为 0，商家尚未收到回调。")
+            elif len(rows)==1 and rows[0]["status"]=="pending" and (rows[0]["attempts"] or 0)>0:
+                notes.append(f"通知已尝试投递 {rows[0]['attempts']} 次，仍在等待重试。商家尚未收到回调。")
+            else:
+                notes.append("商家未收到回调，需核对渠道投递记录。")
+    point = "uncertain"
+    if recover:
+        point = "worker_stopped"
+    elif job["status"] == "pending" and not calls and job["due"] == 0:
+        point = "not_due"
+    elif any(c["direction"]=="submit" and c["http_status"]==504 for c in calls):
+        point = "submit_timeout"
+    elif (any(c["direction"]=="submit" and c["http_status"]==202 for c in calls)
+          and not any(c["direction"]=="webhook" for c in calls)
+          and len(obs["delivery"])==1 and obs["delivery"][0]["status"]=="pending"
+          and isinstance(obs["delivery"][0]["attempts"],int) and obs["delivery"][0]["attempts"]>=0):
+        point = "retry_notice" if obs["delivery"][0]["attempts"] else "unsent_notice"
+    return {"notes":notes,"recover":recover,"point":point}
+
+
+def diagnose_runtime(obs):
+    # Fixed synthetic fields only. No case name, ticket, notes or expected answer.
+    signals = {
+        "job":{k:obs["job"][k] for k in ("status","attempts","age","due")},
+        "worker_alive":obs["alive"],"last_heartbeat_ms_ago":obs["heartbeat_age_ms"],
+        "other_due":obs["others_due"],
+        "requests":[{k:c.get(k) for k in ("direction","http_status","demo_elapsed_us")}
+                    for c in obs["calls"]],
+        "channel_notifications":[{k:d[k] for k in ("status","attempts")} for d in obs["delivery"]],
+    }
+    try:
+        result = report_json(
+            'Identify the first observed blockage of a synthetic refund. Return only JSON '
+            '{"point":"..."} using one of not_due (scheduled later), worker_stopped '
+            '(due, consumer ended before claiming), submit_timeout (submission returned 504), '
+            'unsent_notice (accepted but notification not dispatched), retry_notice '
+            '(notification attempted and awaiting retry), uncertain. '
+            'A worker normally ends after submitting. Do not infer an infrastructure cause.',
+            signals)
+        point = result.get("point") if isinstance(result,dict) else None
+        if point in ("worker_stopped","not_due","submit_timeout","unsent_notice","retry_notice","uncertain"):
+            return point
+    except RouteError:
+        pass
+    return "unavailable"
+
+
+def runtime_check(ticket, now, *, model=False):
+    import requests
+    import re
+    base = os.getenv("PORTAL_BASE_URL","")
+    rid = now["evidence"]["refund_id"]
+    if (not re.fullmatch(r"http://127[.]0[.]0[.]1:[0-9]+",base)
+            or not re.fullmatch(r"T[0-9a-f]{28}", ticket)
+            or not re.fullmatch(r"M5R[0-9a-f]+",rid)):
+        return None
+    try:
+        with requests.Session() as client:
+            client.trust_env = False
+            resp = client.get(f"{base}/lab/observations/{ticket}/{rid}",timeout=4,
+                headers={"X-Demo-Support":os.environ["DEMO_DIALOG_TOKEN"]}, allow_redirects=False)
+            if resp.status_code != 200:
+                return None
+            obs = resp.json()
+        jobs = [j for j in now["snapshot"]["job_rows"] if j["job_type"]=="submit_refund"]
+        if (len(jobs)!=1 or obs["refund_id"]!=rid or any(
+                jobs[0][k]!=obs["job"][k] for k in ("job_id","status","attempts"))):
+            return None
+        assessment = assess_runtime(obs)
+        if model and now["evidence"]["status"] not in ("succeeded","failed"):
+            assessment["candidate"] = diagnose_runtime(obs)
+            assessment["verified"] = (assessment["candidate"] == assessment["point"]
+                                      and assessment["point"]!="uncertain")
+        return assessment
+    except (requests.RequestException, KeyError, ValueError, TypeError):
+        return None
+
+
+def record_check(ticket, turn, rid, passed):
+    with m2_store.db() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS recovery_checks(
+            turn TEXT PRIMARY KEY,ticket TEXT,rid TEXT,checked INTEGER)""")
+        db.execute("DELETE FROM recovery_checks WHERE turn=? OR checked<unixepoch()-120",(turn,))
+        if passed:
+            db.execute("INSERT INTO recovery_checks VALUES(?,?,?,unixepoch())",(turn,ticket,rid))
+
+
 def inspect(ticket_id: str, body: Inspect):
     now = bound(ticket_id, body)
     if body.review_id:
@@ -222,7 +338,7 @@ def inspect(ticket_id: str, body: Inspect):
         native = os.getenv("LAB_PLANNER") == "ark"
         data = probe(now, choose_native if native else choose, ticket_id=ticket_id)
         data["provider"] = "ark" if native else "offline"
-        if native and ticket_id == os.getenv("LAB_QUERY_TICKET"):
+        if native and demo_ticket(ticket_id):
             data["conditional_audit"] = native and os.getenv("LAB_AUDIT") == "1"
             if data["conditional_audit"]:
                 first_review(ticket_id, body, now, data)
@@ -238,6 +354,14 @@ def inspect(ticket_id: str, body: Inspect):
                         raise HTTPException(409, "调查记录已更新，请刷新原单")
                     data["recommendation"] = suggestion
             data["review_id"] = remember(ticket_id, body.turn, now, data)
+        if now.get("evidence",{}).get("order_no","").startswith("PAY-") and demo_ticket(ticket_id):
+            runtime = runtime_check(ticket_id,now,model=native)
+            if native:
+                fresh=bound(ticket_id,body)
+                if any(fresh["snapshot"][k]!=now["snapshot"][k] for k in ("job_rows","channel_rows")):
+                    raise HTTPException(409, "调查期间原单发生变化，请刷新")
+            data["runtime"] = runtime or {"notes":["运行记录不可用，请刷新后再查。"],"recover":False}
+            record_check(ticket_id,body.turn,now["evidence"]["refund_id"],data["runtime"]["recover"])
         return {"ok": True, "data": data}
     data = explain(now, body.question or "")
     if not body.question:
@@ -246,7 +370,7 @@ def inspect(ticket_id: str, body: Inspect):
 
 
 def timeline(ticket_id, now):
-    if ticket_id == os.getenv("LAB_QUERY_TICKET"):
+    if demo_ticket(ticket_id):
         from portal_client import PortalHTTPError, PortalUnavailable
 
         try:
@@ -294,7 +418,7 @@ def explain(now, q, selected=None):
                 "提交任务已执行完毕。只代表 Worker 完成了提交步骤，退款仍需核对渠道结果。"
             )
         else:
-            facts.append("尚无提交任务执行完成的证据，不能判断 Worker 已停机。")
+            facts.append("提交任务仍在排队，尚未被领取。" if submit and submit["status"] == "pending" else "尚无提交任务执行完成的证据。")
         if any(
             j["job_type"] == "query_refund" and j["status"] == "pending" for j in jobs
         ):
@@ -309,7 +433,7 @@ def explain(now, q, selected=None):
         elif not attempts:
             facts.append("没有查到渠道交互记录。")
         else:
-            facts.append("已查到渠道交互，见下方响应码。")
+            facts.append("渠道已受理，尚未看到退款终态。请核对回调和原单。" if any(a["http_status"] == 202 for a in attempts) else "已查到渠道交互，见下方响应码。")
     if tool == "scope":
         rows = PortalClient()._request("GET", "/api/m5/jobs", params={"limit": 50})[
             "data"
@@ -418,7 +542,7 @@ def probe(
         if fallback:
             if not recover:
                 break
-            tool = options[0]
+            tool = "jobs" if not data["attempts"] and "jobs" in options else options[0]
         routes.append({"tool": tool, "by": "rule" if fallback else "model"})
         try:
             result = explain(now, "", tool) if tool != "logs" else None
@@ -458,8 +582,11 @@ def probe(
     source = (
         ("模型选路中断 · 规则补查" if recover else "模型选路中断")
         if fallback
-        else "豆包实时选路"
+        else ("模型选路" if planner is not choose else "规则查证")
     )
+    if planner is choose:
+        source = "规则查证"
+        errors = [e for e in errors if e != "offline"]
     data.update(
         source=source,
         tool="deep",
@@ -478,11 +605,46 @@ class ConfirmQuery(BaseModel):
     confirmed: bool = Field(strict=True)
 
 
+def release_job(ticket_id: str, body: ConfirmQuery):
+    import requests
+    import re
+
+    if not body.confirmed or not demo_ticket(ticket_id):
+        raise HTTPException(403)
+    now = bound(ticket_id, body)
+    ev = now["evidence"]
+    rid = ev["refund_id"]
+    base = os.environ["PORTAL_BASE_URL"]
+    if (not re.fullmatch(r"http://127[.]0[.]0[.]1:[0-9]+", base)
+            or not re.fullmatch(r"T[0-9a-f]{28}", ticket_id)
+            or not re.fullmatch(r"M5R[0-9a-f]+", rid)
+            or ev["status"] != "pending" or now["snapshot"]["channel_rows"]):
+        raise HTTPException(409, "当前记录不支持恢复")
+    with m2_store.db() as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='recovery_checks'").fetchone() or not db.execute(
+                "SELECT 1 FROM recovery_checks WHERE turn=? AND ticket=? AND rid=? AND checked>=unixepoch()-120",
+                (body.turn,ticket_id,rid)).fetchone():
+            raise HTTPException(409,"请先查证当前任务")
+    if not (runtime_check(ticket_id,now) or {}).get("recover"):
+        raise HTTPException(409,"恢复证据不足")
+    with requests.Session() as client:
+        client.trust_env = False
+        try:
+            result = client.post(f"{base}/lab/dispatch/{ticket_id}/{rid}", timeout=15,
+                                 headers={"X-Demo-Support":os.environ["DEMO_DIALOG_TOKEN"]},
+                                 allow_redirects=False)
+        except requests.RequestException:
+            raise HTTPException(502, "请重新核实原任务") from None
+        if result.status_code != 200 or result.json().get("refund_id") != rid:
+            raise HTTPException(409, "恢复未确认，请刷新原单")
+    return {"ok":True,"data":{"refund_id":rid}}
+
+
 def check_channel(ticket_id: str, body: ConfirmQuery):
     import re
     from portal_client import PortalUnavailable, PortalHTTPError
 
-    if not body.confirmed or ticket_id != os.getenv("LAB_QUERY_TICKET"):
+    if not body.confirmed or not demo_ticket(ticket_id):
         raise HTTPException(403)
     client = PortalClient(timeout=12)
     if not re.fullmatch(r"http://127[.]0[.]0[.]1:[0-9]+", client.base_url):
@@ -534,6 +696,6 @@ else:
 
 
 def follow_review(ticket_id, body, now):
-    if ticket_id != os.getenv("LAB_QUERY_TICKET") or os.getenv("LAB_PLANNER") != "ark":
+    if not demo_ticket(ticket_id) or os.getenv("LAB_PLANNER") != "ark":
         raise HTTPException(403)
     return investigate_turn(ticket_id, body, now, bound, timeline, explain)

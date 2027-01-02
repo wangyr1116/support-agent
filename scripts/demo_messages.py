@@ -11,8 +11,9 @@ from pydantic import BaseModel, Field
 
 class Message(BaseModel):
     version: int = Field(ge=0)
+    revision: int = 0
     text: str = Field(min_length=1, max_length=1200)
-    kind: Literal["reply", "result", "supplement"]
+    kind: Literal["reply", "result", "supplement", "comment"]
     order: str = Field(default="", max_length=64)
     turn: str = Field(default="", max_length=128)
 
@@ -54,7 +55,24 @@ def install_portal(app, secret, origin):
                          WHERE ticket_id=%s AND order_no=%s""", (ticket,row["order_no"]))
             row["payment"] = c.fetchone()
             check(row["payment"], "付款记录不匹配")
-        return dict(row, messages=messages, version=messages[-1]["id"] if messages else 0)
+        if row["ticket_kind"] in ("async_refund","user_report") and (row["order_no"] or "").startswith("PAY-"):
+            c.execute("""SELECT w.reserved_amount_minor reserved,w.settled_amount_minor settled,
+                  SUM(IF(r.status IN ('pending','processing','unknown'),r.amount_minor,0)) held,
+                  SUM(IF(r.status='succeeded',r.amount_minor,0)) paid,
+                  MAX(IF(r.refund_id=%s,r.status,NULL)) state
+                  FROM m5_wallet_orders w JOIN m5_refund_requests r ON w.order_no=r.order_no
+                  WHERE w.order_no=%s GROUP BY w.reserved_amount_minor,w.settled_amount_minor""",
+                  (row["refund_id"],row["order_no"]))
+            totals = c.fetchone()
+            row["refund_status"] = totals["state"] if totals else None
+            if row["ticket_kind"] == "user_report":
+                c.execute("SELECT revision,active FROM demo_report_links WHERE ticket=%s",(ticket,))
+                link = c.fetchone()
+                row["binding_revision"] = link["revision"] if link and link["active"] else None
+            row["balanced"] = bool(totals and totals["state"] in ("succeeded","failed")
+                                   and totals["reserved"] == totals["held"]
+                                   and totals["settled"] == totals["paid"])
+        return dict(row, messages=messages, supports_comments=True, version=messages[-1]["id"] if messages else 0)
 
     @app.get("/lab/dialog/{ticket}")
     def read(ticket: str):
@@ -64,7 +82,7 @@ def install_portal(app, secret, origin):
     @app.post("/lab/dialog/{ticket}")
     def post(ticket: str, msg: Message, request: Request):
         agent = request.headers.get("x-demo-support") == secret
-        if (msg.kind != "supplement") != agent or (
+        if (msg.kind in ("reply","result")) != agent or (
             not agent and request.headers.get("origin") != origin
         ):
             raise HTTPException(403, "操作来源不符")
@@ -75,10 +93,13 @@ def install_portal(app, secret, origin):
             check(row["version"] == msg.version and row["status"] != "resolved")
             if agent:
                 check(row["status"] != "pending_user_verification", "请等待商家确认")
+            if msg.kind == "comment":
+                check(not msg.order, "请通过补充信息提交订单号")
             if not agent and msg.order:
                 check(not row["order_no"] and row["ticket_kind"] == "user_report")
                 check(re.fullmatch(r"[A-Za-z0-9_-]+", msg.order), "订单号格式不正确")
-                c.execute("SELECT order_no FROM sandbox_orders WHERE order_no=%s", (msg.order,))
+                table = "m5_wallet_orders" if msg.order.startswith("PAY-") else "sandbox_orders"
+                c.execute(f"SELECT order_no FROM {table} WHERE order_no=%s", (msg.order,))
                 order = c.fetchone()
                 check(order and order["order_no"] == msg.order, "未找到订单，请核对订单号")
                 c.execute("UPDATE tickets SET order_no=%s WHERE ticket_id=%s", (msg.order, ticket))
@@ -86,12 +107,21 @@ def install_portal(app, secret, origin):
                     (ticket_id,evidence_type,evidence_ref,source,discovered_by)
                     VALUES(%s,'order',%s,'user_provided','portal')""", (ticket,msg.order))
                 text += "（补充订单号 " + msg.order + "）"
-            status = "investigating"
+            if row["ticket_kind"]=="user_report" and (row["order_no"] or "").startswith("PAY-"):
+                c.execute("SELECT original,revision,active FROM demo_report_links WHERE ticket=%s",(ticket,))
+                link = c.fetchone()
+                if msg.kind == "supplement" and link and link["active"]:
+                    c.execute("UPDATE demo_report_links SET active=0,revision=revision+1 WHERE ticket=%s",(ticket,))
+                    c.execute("UPDATE tickets SET refund_id=%s WHERE ticket_id=%s",(link["original"],ticket))
+                if msg.kind == "result":
+                    check(link and link["active"] and link["revision"] == msg.revision, "请重新确认退款")
+            status = row["status"] if msg.kind == "comment" else "investigating"
             if msg.kind == "result" and row["ticket_kind"] == "payment":
                 check(row["payment"]["state"] in ("paid","rejected"), "付款结果待确认")
                 status = "pending_user_verification"
             elif msg.kind == "result":
-                table = "m5_refund_requests" if row["ticket_kind"] == "async_refund" else "refund_requests"
+                check(row.get("balanced", True), "请核实退款终态、订单预占和已退金额")
+                table = "m5_refund_requests" if row["ticket_kind"] == "async_refund" or (row["order_no"] or "").startswith("PAY-") else "refund_requests"
                 c.execute(f"SELECT status FROM {table} WHERE order_no=%s AND refund_id=%s",
                           (row["order_no"], msg.turn))
                 refund = c.fetchone()
@@ -129,7 +159,7 @@ def install_support(app):
 
     @app.post("/api/m3/tickets/{ticket}/dialog")
     def post(ticket: str, msg: Message):
-        check(msg.kind != "supplement")
+        check(msg.kind in ("reply","result"))
         body = msg.model_dump()
         if msg.kind == "result" and forward(ticket)["ticket_kind"] != "payment":
             with m2_store.db() as db:
@@ -144,4 +174,5 @@ def install_support(app):
             check(result["state"] == "diagnosis" and evidence.get("status") in ("succeeded","failed"),
                   "退款结果待核实")
             body["turn"] = evidence["refund_id"]
+            body["revision"] = evidence.get("revision",0)
         return forward(ticket, body)

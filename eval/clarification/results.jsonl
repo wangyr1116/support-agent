@@ -1,0 +1,16 @@
+{"text": "最新那笔", "reply": "{\"index\":1}", "usage": 320, "model": "doubao-seed-evolving"}
+{"text": "列表第二项", "reply": "{\"index\":2}", "usage": 319, "model": "doubao-seed-evolving"}
+{"text": "我说的是最早退的那次", "reply": "{\"index\":3}", "usage": 324, "model": "doubao-seed-evolving"}
+{"text": "查一下尾号912def", "reply": "{\"index\":2}", "usage": 325, "model": "doubao-seed-evolving"}
+{"text": "20元那笔没到", "reply": "{\"index\":2}", "usage": 324, "model": "doubao-seed-evolving"}
+{"text": "两笔30元里后申请的那笔", "reply": "{\"index\":1}", "usage": 328, "model": "doubao-seed-evolving"}
+{"text": "有一笔30元没到", "reply": "{\"index\":1}", "usage": 324, "model": "doubao-seed-evolving"}
+{"text": "尾号1abc", "reply": "{\"index\":3}", "usage": 321, "model": "doubao-seed-evolving"}
+{"text": "我退了两笔，帮忙看看", "reply": "{\"index\":0}", "usage": 325, "model": "doubao-seed-evolving"}
+{"text": "不是最新那笔，是最早那笔", "reply": "{\"index\":3}", "usage": 326, "model": "doubao-seed-evolving"}
+{"text": "不是30元，是20元", "reply": "{\"index\":2}", "usage": 326, "model": "doubao-seed-evolving"}
+{"text": "尾号991abc，金额20元", "reply": "{\"index\":0}", "usage": 328, "model": "doubao-seed-evolving"}
+{"text": "尾号777777", "reply": "{\"index\":0}", "usage": 325, "model": "doubao-seed-evolving"}
+{"text": "30块左右，具体记不清", "reply": "{\"index\":0}", "usage": 325, "model": "doubao-seed-evolving"}
+{"text": "不是第二笔，也不是最早那笔，是第一笔", "reply": "{\"index\":1}", "usage": 330, "model": "doubao-seed-evolving"}
+{"text": "刚才说错了，再等等我核对", "reply": "{\"index\":0}", "usage": 325, "model": "doubao-seed-evolving"}

@@ -122,7 +122,7 @@ def install(app, m):
             c.execute(
                 """SELECT r.refund_id,r.order_no,r.created_at,r.status
                FROM tickets t JOIN m5_refund_requests r ON t.refund_id=r.refund_id AND t.order_no=r.order_no
-               WHERE t.ticket_id=%s AND t.ticket_kind='async_refund'""",
+               WHERE t.ticket_id=%s AND (t.ticket_kind='async_refund' OR EXISTS (SELECT 1 FROM demo_report_links l WHERE l.ticket=t.ticket_id COLLATE utf8mb4_unicode_ci AND l.active=1))""",
                 (ticket_id,),
             )
             row = c.fetchone()
@@ -131,13 +131,13 @@ def install(app, m):
             rid = row["refund_id"]
             events = [dict(kind="created", at=row["created_at"])]
             c.execute(
-                """SELECT job_id,job_type,created_at,updated_at,status,attempts,last_error_code
+                """SELECT job_id,job_type,created_at,updated_at,status,attempts,last_error_code,TIMESTAMPDIFF(SECOND,created_at,CURRENT_TIMESTAMP(6)) age_s
                FROM m5_jobs WHERE aggregate_type='refund' AND aggregate_id=%s ORDER BY id DESC LIMIT 40""",
                 (rid,),
             )
             for job in c.fetchall():
                 common = dict(job_id=job["job_id"], job_type=job["job_type"])
-                events.append(dict(kind="queued", at=job["created_at"], **common))
+                events.append(dict(kind="queued", at=job["created_at"], current=job["status"], age_s=job["age_s"], **common))
                 if job["status"] in ("succeeded", "dead", "retry"):
                     events.append(
                         dict(

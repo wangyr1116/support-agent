@@ -1,0 +1,16 @@
+{"id": 1, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 322, "completion_tokens": 7, "total_tokens": 329}], "reply": "{\"point\":\"not_due\"}", "candidate": "not_due", "ms": 1152}
+{"id": 2, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 324, "completion_tokens": 8, "total_tokens": 332}], "reply": "{\"point\":\"worker_stopped\"}", "candidate": "worker_stopped", "ms": 983}
+{"id": 3, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 320, "completion_tokens": 8, "total_tokens": 328}], "reply": "{\"point\":\"worker_stopped\"}", "candidate": "worker_stopped", "ms": 747}
+{"id": 4, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 324, "completion_tokens": 7, "total_tokens": 331}], "reply": "{\"point\":\"not_due\"}", "candidate": "not_due", "ms": 1002}
+{"id": 5, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 353, "completion_tokens": 6, "total_tokens": 359}], "reply": "{\"point\":\"submit_timeout\"}", "candidate": "submit_timeout", "ms": 1006}
+{"id": 6, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 366, "completion_tokens": 8, "total_tokens": 374}], "reply": "{\"point\":\"unsent_notice\"}", "candidate": "unsent_notice", "ms": 1685}
+{"id": 7, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 353, "completion_tokens": 8, "total_tokens": 361}], "reply": "{\"point\":\"unsent_notice\"}", "candidate": "unsent_notice", "ms": 7199}
+{"id": 8, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 366, "completion_tokens": 8, "total_tokens": 374}], "reply": "{\"point\":\"retry_notice\"}", "candidate": "retry_notice", "ms": 646}
+{"id": 9, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 323, "completion_tokens": 7, "total_tokens": 330}], "reply": "{\"point\":\"not_due\"}", "candidate": "not_due", "ms": 709}
+{"id": 10, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 324, "completion_tokens": 8, "total_tokens": 332}], "reply": "{\"point\":\"worker_stopped\"}", "candidate": "worker_stopped", "ms": 614}
+{"id": 11, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 320, "completion_tokens": 6, "total_tokens": 326}], "reply": "{\"point\":\"uncertain\"}", "candidate": "uncertain", "ms": 911}
+{"id": 12, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 325, "completion_tokens": 8, "total_tokens": 333}], "reply": "{\"point\":\"worker_stopped\"}", "candidate": "worker_stopped", "ms": 920}
+{"id": 13, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 366, "completion_tokens": 8, "total_tokens": 374}], "reply": "{\"point\":\"retry_notice\"}", "candidate": "retry_notice", "ms": 12076}
+{"id": 14, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 325, "completion_tokens": 6, "total_tokens": 331}], "reply": "{\"point\":\"uncertain\"}", "candidate": "uncertain", "ms": 1421}
+{"id": 15, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 323, "completion_tokens": 8, "total_tokens": 331}], "reply": "{\"point\":\"worker_stopped\"}", "candidate": "worker_stopped", "ms": 1531}
+{"id": 16, "model": "doubao-seed-evolving", "usage": [{"prompt_tokens": 354, "completion_tokens": 6, "total_tokens": 360}], "reply": "{\"point\":\"submit_timeout\"}", "candidate": "submit_timeout", "ms": 1584}

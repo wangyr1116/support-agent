@@ -84,10 +84,14 @@ class PortalClient:
         return result["data"]
 
     def list_refunds(self, order_no: str) -> list[dict[str, Any]]:
+        if os.getenv("DEMO_DIALOG_TOKEN") and order_no.startswith("PAY-"):
+            return self._request("GET", f"/lab/history/{order_no}")["data"]
         result = self._request("GET", f"/api/sandbox/orders/{order_no}/refunds")
         return result.get("data", [])
 
     def get_refund(self, refund_id: str) -> dict[str, Any]:
+        if os.getenv("DEMO_DIALOG_TOKEN") and refund_id.startswith("M5R"):
+            return self._request("GET", f"/api/m5/refunds/{refund_id}")["data"]
         result = self._request("GET", f"/api/sandbox/refunds/{refund_id}")
         return result["data"]
 

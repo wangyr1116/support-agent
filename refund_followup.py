@@ -11,6 +11,7 @@ import m2_store
 import m3_tools
 
 router = APIRouter()
+report_resolver = None  # Installed only by the disposable demo.
 ID = r"^[A-Za-z0-9_-]{1,40}$"
 
 
@@ -21,6 +22,7 @@ class Reply(BaseModel):
     action: str | None = Field(
         None, pattern="^(hold|resume|refresh|success|failure|timeout)$"
     )
+    reselect: bool | None = Field(None, strict=True)
     confirm: bool | None = Field(None, strict=True)
     text: str | None = Field(None, min_length=1, max_length=200)
 
@@ -71,7 +73,7 @@ def investigate(ticket_id, previous, choice):
         return handoff()
     order = ticket.get("order_no")
     if not isinstance(order, str) or not re.fullmatch(ID, order):
-        return handoff()
+        return answer("manual_handoff", "缺少有效订单号，请向商家确认订单号后重新查询。")
     rid = ticket.get("refund_id")
     kind = ticket.get("ticket_kind")
     if previous and (
@@ -86,6 +88,21 @@ def investigate(ticket_id, previous, choice):
         or (choice and rid != choice)
     ):
         return handoff()
+    link = None
+    if kind == "user_report" and order.startswith("PAY-") and report_resolver:
+        link = report_resolver(ticket_id, previous, choice)
+        if link.get("conflict") or link.get("order") != order:
+            return handoff()
+        rid = link.get("refund_id")
+        if not rid:
+            rows = link["rows"]
+            if not rows:
+                return answer("manual_handoff","该订单下没有退款申请，请向商家核对原订单和申请时间。")
+            return answer("ask","请按退款尾号、时间和金额核对，确认后再调查。",
+                          order_no=order, candidates=[r["refund_id"] for r in rows],
+                          details=rows, revision=link["revision"], message_id=link["message"])
+        ticket["async_refund_evidence"] = link["evidence"]
+        kind = "async_refund"
     if kind == "async_refund":
         ev = ticket.get("async_refund_evidence")
         if (
@@ -97,6 +114,9 @@ def investigate(ticket_id, previous, choice):
             return handoff()
         result = status(order, rid, ev.get("refund"))
         if result["state"] == "diagnosis":
+            if link:
+                result["evidence"].update(revision=link["revision"],message_id=link["message"])
+                result["can_reselect"] = link["editable"]
             refund = ev["refund"]
             result["snapshot"] = {
                 "job_rows": [
@@ -142,8 +162,10 @@ def investigate(ticket_id, previous, choice):
     if kind != "user_report":
         return handoff()
     history = read("query_order_refunds", order_no=order)
-    if not isinstance(history, list) or not history:
-        return handoff()
+    if not isinstance(history, list):
+        return answer("manual_handoff", "未能读取该订单的退款记录，请核对订单号后重查。")
+    if not history:
+        return answer("manual_handoff", "该订单下没有退款申请，请向商家核对原订单和申请时间。")
     ids = []
     for item in history:
         if not isinstance(item, dict) or item.get("order_no") != order:
@@ -161,13 +183,13 @@ def investigate(ticket_id, previous, choice):
     if not rid and not choice:
         return answer(
             "ask",
-            "列表按从新到旧排列。可以点选，也可以直接回复“2”或“最新那笔”。",
+            "同一订单有多笔退款。请核对商家提供的尾号或申请时间，再选择对应退款。",
             order_no=order,
             candidates=ids,
         )
     target = rid or choice
     if target not in ids:
-        return handoff()
+        return answer("manual_handoff", "该退款号不在这笔订单的退款列表里。请核对原始凭证，避免串单。")
     detail = read("query_refund_by_id", refund_id=target)
     if not isinstance(detail, dict):
         return handoff()
@@ -175,7 +197,7 @@ def investigate(ticket_id, previous, choice):
         if ticket.get(key) and ticket[key] != detail.get(
             "source_request_id" if key == "request_id" else key
         ):
-            return handoff()
+            return answer("manual_handoff", "退款记录与工单的请求标识不一致，请核对首次请求与重试记录。")
     observed = next(item for item in history if item["refund_id"] == target)
     if observed.get("status") in ("succeeded", "failed") and observed[
         "status"
@@ -199,6 +221,28 @@ def explicit_choice(text, candidates):
         int(numeral) if numeral.isdecimal() else "〇一二三四五六七八九".index(numeral)
     )
     return candidates[index - 1] if index <= len(candidates) else None
+
+
+def report_position(text, rows):
+    """Use explicit clues only. Results always require confirmation."""
+    from decimal import Decimal
+    if not rows or re.search(r"不是|不要|不确定|可能|左右|大概|或者|上周|昨天|上月|之前|[?？]", text):
+        return None
+    tail = re.findall(r"尾号(?:是|为)?\s*([a-zA-Z0-9]{4,12})(?![a-zA-Z0-9])", text)
+    amounts = re.findall(r"(?<![\d.])([0-9]{1,8}(?:\.[0-9]{1,2})?)\s*(?:元|块)", text)
+    recent = "最新" in text or "最近" in text
+    earliest = "最早" in text
+    if len(tail)>1 or len(amounts)>1 or (earliest and recent):
+        return None
+    if "尾号" in text and not tail:
+        return None
+    if not (tail or amounts or earliest or recent):
+        return None
+    hits = [i for i,r in enumerate(rows,1)
+            if (not tail or r["refund_id"].lower().endswith(tail[0].lower()))
+            and (not amounts or r["amount_minor"]==int(Decimal(amounts[0])*100))
+            and (not recent or i==1) and (not earliest or i==len(rows))]
+    return hits[0] if len(hits)==1 else None
 
 
 def candidate_position(text, count):
@@ -260,7 +304,7 @@ def review(ticket_id, result, action, previous, db):
     evidence = result["evidence"]
     if action and (
         "snapshot" not in result
-        or any(previous.get(k) != evidence.get(k) for k in ("order_no", "refund_id"))
+        or any(previous.get(k) != evidence.get(k) for k in ("order_no", "refund_id", "revision", "message_id"))
     ):
         return handoff()
     if "snapshot" not in result:
@@ -329,7 +373,7 @@ def followup(ticket_id: str, payload: Reply, request: Request):
 
     replies = sum(
         x is not None
-        for x in (payload.text, payload.refund_id, payload.confirm, payload.action)
+        for x in (payload.text, payload.refund_id, payload.confirm, payload.action, payload.reselect)
     )
     if not re.fullmatch(ID, ticket_id) or replies != int(bool(payload.turn)):
         raise HTTPException(422, "续查需同时提交追问标识与一种回复")
@@ -351,14 +395,19 @@ def followup(ticket_id: str, payload: Reply, request: Request):
                 "diagnosis",
             ):
                 raise HTTPException(409, "追问不存在、已处理或已过期")
-            if bool(payload.action) != (prior["state"] == "diagnosis") or (
+            if bool(payload.action or payload.reselect) != (prior["state"] == "diagnosis") or (
                 payload.action and "snapshot" not in prior
             ):
                 raise HTTPException(409, "当前步骤不支持此操作")
             previous = prior["evidence"]
     result = None
     choice = payload.refund_id
-    if payload.action:
+    if payload.reselect is not None:
+        if not payload.reselect or not report_resolver or not prior.get("can_reselect"):
+            raise HTTPException(409, "当前工单不能重新选择")
+        report_resolver(ticket_id,previous,clear=True)
+        result = investigate(ticket_id,None,None)
+    elif payload.action:
         result = investigate(ticket_id, None, None)
     elif previous and prior["state"] == "confirm":
         if payload.confirm is None:
@@ -374,14 +423,14 @@ def followup(ticket_id: str, payload: Reply, request: Request):
         if not choice:
             suggest = getattr(request.app.state, "refund_suggest", None)
             try:
-                index = candidate_position(payload.text, len(ids)) or (
+                index = candidate_position(payload.text, len(ids)) or report_position(payload.text, previous.get("details")) or (
                     suggest(payload.text, len(ids)) if suggest else None
                 )
             except Exception:
                 index = None
             if type(index) is not int or not 1 <= index <= len(ids):
                 return respond(
-                    dict(prior, message="请回复退款编号或明确的列表位置。"),
+                    dict(prior, message="还不能唯一定位，请核对退款尾号或选择列表中的一笔。"),
                     payload.turn,
                 )
             rid = ids[index - 1]
@@ -391,6 +440,11 @@ def followup(ticket_id: str, payload: Reply, request: Request):
                 **previous,
             )
             result.update(suggested_id=rid, position=index)
+    if result is None and previous and "revision" in previous and choice and prior["state"]=="ask":
+        if choice not in previous["candidates"]:
+            raise HTTPException(409,"请核对候选记录")
+        result = answer("confirm",f"请确认要调查的退款编号 {choice}。",**previous)
+        result.update(suggested_id=choice,position=previous["candidates"].index(choice)+1)
     if result is None:
         result = investigate(ticket_id, previous, choice)
     token = uuid.uuid4().hex
