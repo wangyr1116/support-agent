@@ -1,12 +1,14 @@
 # Support Agent · 退款工单排障工作台
 
-一笔退款提交超时，后台却显示任务完成。技术支持人员需要判断：请求是否发出？渠道有没有返回最终结果？其他退款是否也受影响？
+商家说同一订单退了两次，客户只收到一笔。技术支持先确认具体退款，Agent 分步核对任务、渠道和执行日志，解释退款卡在哪一步。支持人员可以追问、授权查单并把结果回复给商家。
 
-工作台把任务、渠道响应和日志放在一条时间线上。支持人员可以自行核查，也可以启动 Agent 排障，查看每一步选择的工具和取得的证据，再决定是否同步原单或隔离复测。
+**V1.2.1**　[本机启动双窗口](https://github.com/wangyr1116/support-agent/tree/refund-v1.2.1#体验工作台) · [商家门户](https://github.com/wangyr1116/api-portal/tree/refund-v1.2.1) · [技术工作台](https://github.com/wangyr1116/support-agent/tree/refund-v1.2.1) · [调查实录](https://github.com/wangyr1116/support-agent/blob/refund-v1.2.1/docs/AGENT_V12.md)
 
-[模拟付款与商家报障](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split#双窗口演示) · [真实模型验证](https://github.com/wangyr1116/support-agent/blob/delivery/refund-split/eval/refund_v1/LIVE.md) · [工作台源码与完整流程](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split) · [离线验证与反例](https://github.com/wangyr1116/support-agent/blob/delivery/refund-split/eval/refund_v1/README.md)
+![规则模式下的退款沙箱实拍](https://raw.githubusercontent.com/wangyr1116/support-agent/refund-v1.2.1/docs/workbench-v121.png)
 
-**版本与入口**　当前 main 展示基础工单诊断。[工单调查工作台](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split#体验工作台)（18746）使用临时沙箱，演示付款故障、商家报障、人工查单和隔离复测。[Docker Compose 联调](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split#快速部署推荐)（18020）用于基础诊断、门户与知识库联调、数据恢复。两者均需 Support 和 Portal 的 `delivery/refund-split` 分支，Compose 另配 RAG 的 `main`。
+双窗口演示使用两个仓库的同名分支 `refund-v1.2.1`。默认规则模式无需密钥，Agent 模式使用自己的模型权限。[Docker Compose 分库联调](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split) 保留在 `delivery/refund-split` 分支。
+
+## main 分支 · 基础服务
 
 技术支持人员在工作台打开工单后，可以核对订单、退款记录和渠道调用结果，查看相关手册及诊断依据。系统把建议回填到工单，退款的提交、查单和记账由 [API Portal](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split) 负责。
 
