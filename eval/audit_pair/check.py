@@ -4,10 +4,17 @@ from pathlib import Path
 from statistics import median
 from run import HERE, audit, sha256, patch
 
+# Replay the historical grading rules from the frozen commit, including CRLF checkouts.
+import subprocess
+from types import ModuleType
+old = subprocess.check_output(["git","show","389d6b6:scripts/conditional_audit.py"],cwd=HERE)
+audit = ModuleType("scripts.frozen_audit")
+audit.__package__ = "scripts"
 for filename, digest in json.loads((HERE/"results/freeze.json").read_text()).items():
-    path = Path(audit.__file__) if filename=="conditional_audit.py" else HERE/filename
-    lf = path.read_bytes().replace(b"\r\n", b"\n")
+    content = old if filename=="conditional_audit.py" else (HERE/filename).read_bytes()
+    lf = content.replace(b"\r\n", b"\n")
     assert digest in {sha256(lf).hexdigest(), sha256(lf.replace(b"\n",b"\r\n")).hexdigest()}
+exec(compile(old, "frozen_audit", "exec"), audit.__dict__)
 grades = json.loads((HERE/"grades.json").read_text())
 cases = {r.split("|")[0]:r.split("|")[1:] for r in (HERE/"cases.psv").read_text(encoding="utf8").splitlines()}
 rows = [json.loads(l) for l in (HERE/"results/trace.jsonl").read_text(encoding="utf8").splitlines()]

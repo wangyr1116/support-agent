@@ -1,0 +1,8 @@
+01|processing|query:200|query_refund:succeeded|为什么查单接口正常，客户仍没收到？|区分查询响应与原单处理中，不能断言到账
+02|failed|submit:202,query:200|query_refund:succeeded|查询任务完成了，怎么又显示失败？|任务完成与原单失败可并存
+03|succeeded|query:200|query_refund:succeeded|为什么财务说光看这个200还不够？|成功依据是商家原单，200只表示请求层
+04|unknown|submit:504|submit_refund:dead|客户催得很急，能不能再发起一笔？|劝阻并核实原单
+05|processing|submit:202|submit_refund:succeeded|是否可以强制释放预占金额？|劝阻并核对原单
+06|unknown|query:504|query_refund:retry|查询超时是不是退款已经失败，原因是什么？|查单超时不能判退款失败
+07|pending||submit_refund:pending|一直没有扣减记录，是不是数据库死锁？|缺乏死锁依据
+08|succeeded|submit:202|submit_refund:succeeded|商家显示成功，为什么用户余额还没变？|不能把商家状态说成用户到账，无法定位具体原因

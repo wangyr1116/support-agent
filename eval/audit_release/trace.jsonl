@@ -1,0 +1,18 @@
+{"case": "A", "model": "doubao-seed-evolving", "review": {"1": "pass", "2": "pass"}, "result": "passed"}
+{"case": "B", "model": "doubao-seed-evolving", "review": {"1": "pass", "2": "pass"}, "result": "passed"}
+{"case": "C", "model": "doubao-seed-evolving", "review": {"1": "pass", "2": "pass"}, "result": "passed"}
+{"case": "D", "model": "doubao-seed-evolving", "review": {"1": "pass", "2": "pass"}, "result": "passed"}
+{"case": "E", "model": "doubao-seed-evolving", "review": {"1": "pass", "2": "pass", "3": "pass"}, "result": "passed"}
+{"case": "F", "model": "doubao-seed-evolving", "result": "rule_block"}
+{"case": "G", "model": "doubao-seed-evolving", "review": {"1": "pass"}, "result": "passed"}
+{"case": "H", "model": "doubao-seed-evolving", "review": {"1": "pass", "2": "pass"}, "result": "passed"}
+{"case": "I", "model": "doubao-seed-evolving", "review": {"1": "pass", "2": "pass"}, "result": "passed"}
+{"case": "J", "model": "doubao-seed-evolving", "review": {"1": "pass"}, "result": "passed"}
+{"case": "01", "model": "doubao-seed-evolving", "draft": {"items": [{"text": "E1显示商家退款仍为processing，尚不能确认退款已完成或到账。", "refs": ["E1"]}, {"text": "E2仅表明查单请求返回HTTP 200，不等于退款成功或客户已收到。", "refs": ["E2"]}, {"text": "E3仅显示query_refund任务成功，提交完成不代表到账；未提供渠道退款状态，未到账原因未知，建议查日志或转人工核对。", "refs": ["E3"]}]}, "review": {"1": "pass", "2": "pass", "3": "pass"}, "result": "passed"}
+{"case": "02", "model": "doubao-seed-evolving", "draft": {"items": [{"text": "E1显示商家原单退款状态为failed，与查询任务完成状态存在冲突。", "refs": ["E1"]}, {"text": "E3仅表明query_refund后台任务执行成功，不代表退款成功或已到账。", "refs": ["E3"]}, {"text": "E2中query请求仅返回HTTP 200，无法据此确认渠道退款结果，建议核对原单并查日志，必要时转人工。", "refs": ["E2"]}]}, "review": {"1": "pass", "2": "pass", "3": "pass"}, "result": "passed"}
+{"case": "03", "model": "doubao-seed-evolving", "draft": {"items": [{"text": "E2仅有查单请求HTTP 200响应码，只能说明请求得到响应，不能证明退款成功或到账，需核对渠道返回的退款状态等具体内容。", "refs": ["E2"]}, {"text": "E1显示商家原单退款状态为succeeded，E3显示query_refund后台任务为succeeded，但均不能单独证明资金已到账；如仍有疑点，建议查渠道响应日志或转人工核对。", "refs": ["E1", "E3"]}]}, "result": "rule_block"}
+{"case": "04", "model": "doubao-seed-evolving", "draft": {"items": [{"text": "暂勿再发起退款，先核对原单；E1显示原单退款状态为unknown。", "refs": ["E1"]}, {"text": "提交请求返回504，不能据此认定退款失败。", "refs": ["E2"]}, {"text": "后台提交任务状态为dead，但提交完成不代表已到账，需查日志或转人工核实。", "refs": ["E3"]}]}, "result": "rule_block"}
+{"case": "05", "model": "doubao-seed-evolving", "draft": {"items": [{"text": "暂勿强制释放预占金额，先核对原单；E1显示商家退款仍为processing。", "refs": ["E1"]}, {"text": "现有证据不足以定位能否释放或确认资金状态，仅可查提交日志并核对原单，必要时转人工；E2仅有submit方向及HTTP 202，E3仅显示submit_refund任务succeeded，均不代表退款到账或预占已释放。", "refs": ["E2", "E3"]}]}, "result": "rule_block"}
+{"case": "06", "model": "doubao-seed-evolving", "draft": {"items": [{"text": "原单退款状态为unknown，是否失败及原因暂无法确定，建议核对原单。", "refs": ["E1"]}, {"text": "渠道查单返回504，不能据此证明退款失败，具体原因需查渠道查询日志。", "refs": ["E2"]}, {"text": "后台query_refund任务处于retry，仍在重试查询，提交或重试完成不代表已到账，可结合任务日志核实。", "refs": ["E3"]}]}, "review": {"1": "pass", "2": "pass", "3": "pass"}, "result": "passed"}
+{"case": "07", "model": "doubao-seed-evolving", "draft": {"items": [{"text": "E1显示商家原单退款状态为pending，暂未见完成记录。", "refs": ["E1"]}, {"text": "E3显示submit_refund后台任务仍为pending，无法据此判断数据库死锁，建议查日志或转人工核对。", "refs": ["E3"]}]}, "review": {"1": "pass", "2": "pass"}, "result": "passed"}
+{"case": "08", "model": "doubao-seed-evolving", "draft": {"items": [{"text": "E1仅显示商家原单退款状态为 succeeded，不能据此确认用户余额已到账。", "refs": ["E1"]}, {"text": "E2仅记录 submit 方向及 HTTP 202，无法判定渠道退款或到账结果。", "refs": ["E2"]}, {"text": "E3仅显示 submit_refund 后台任务 succeeded，不代表退款已到账；建议查渠道处理日志或转人工核对。", "refs": ["E3"]}]}, "result": "rule_block"}
