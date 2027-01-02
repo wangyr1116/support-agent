@@ -453,8 +453,47 @@ function openChat(id){
   syncChat();
 }
 function chatUrl(id){return '/api/m3/tickets/'+encodeURIComponent(id)+'/dialog'}
+// Business facts, investigation and merchant confirmation are independent.
+const refundStates={
+  succeeded:{terminal:true,title:'退款成功',detail:'到账情况',optional:'商家反馈未到账？查看记录与补查',gap:'暂无额外的到账信息',next:'可以回复商家，告知退款结果。'},
+  failed:{terminal:true,title:'退款失败',detail:'失败原因',optional:'需要了解失败原因？查看记录与补查',gap:'退款已失败，具体原因尚不明确',next:'可以回复商家，告知退款未成功。'},
+  unknown:{title:'等待确认退款结果',gap:'退款结果仍未确认',next:'先查原退款的渠道结果，避免重复提交。'},
+  processing:{title:'等待渠道通知',gap:'退款仍在处理中',next:'等待渠道通知，或查询原单进度。'},
+  pending:{title:'等待提交',gap:'提交任务尚未完成',next:'查看任务调度时间和领取记录。'}
+};
+function refundView(ev,data){
+  const state=refundStates[ev.status]||{title:'退款状态未知',gap:'暂未取得最新记录',next:'请刷新原单。'};
+  const checked=!!state.terminal&&ev.order_no.startsWith('PAY-');
+  const matched=data&&ev.refund_id===data.refund_id&&ev.status===data.refund_status&&
+    (ev.revision==null||ev.revision===data.binding_revision);
+  const phase=!data?'loading':!matched?'refresh':data.balanced===true?'ok':'unbalanced';
+  const closed=data?.status==='resolved'||data?.status==='pending_user_verification';
+  const next=phase==='loading'?'':phase==='refresh'?'请刷新退款记录。':phase==='unbalanced'?'请先核实订单金额，再提交处理结果。':
+    data.status==='resolved'?'商家已确认解决。':closed?'处理结果已发送，等待商家确认。':state.next;
+  return {state,checked,phase,closed,next,canReply:checked&&phase==='ok'&&!closed};
+}
+function reflectRefund(s,data){
+  const check=el('balanceCheck'),prepare=el('prepareReply');
+  if(!check||!prepare||!s?.reply?.snapshot)return;
+  const view=refundView(s.reply.evidence,data);
+  const {phase,state}=view;
+  check.textContent={ok:'金额核对通过 · 订单预占和累计退款与逐笔记录一致。',refresh:'关联记录有变化，请刷新退款记录。',
+    unbalanced:'订单金额尚未核实，请刷新退款记录。',loading:'正在核对订单金额…'}[phase];
+  const hint=el('refundNext'),extra=el('refundReview');
+  if(hint.dataset.phase!==phase){
+    hint.dataset.phase=phase;
+    extra.open=phase==='unbalanced';
+    extra.querySelector('summary').textContent=phase==='unbalanced'?'进一步核查退款记录':state.optional;
+  }
+  hint.textContent=view.next;
+  prepare.hidden=!view.canReply;
+  prepare.closest('.checkedResult').hidden=prepare.hidden;
+}
 function canSubmit(s){
   if(s?.payment)return s.paymentChecked===s.payment.state&&['paid','rejected'].includes(s.payment.state);
+  if(s?.reply?.snapshot&&refundView(s.reply.evidence).checked){
+    if(s.checkedReply!==s.reply||!refundView(s.reply.evidence,s.dialogState).canReply)return false;
+  }
   return s?.reply?.state==='diagnosis'&&['succeeded','failed'].includes(s.reply.evidence.status)
     &&!s.busy&&!s.error&&!s.checking&&!s.probing&&!s.running;
 }
@@ -507,30 +546,21 @@ async function syncChat(){
     }
     const paymentAction=el('fillPayment');
     if(paymentAction)paymentAction.closest('.solutions').hidden=contact.querySelector('footer').hidden;
-    const check=el('balanceCheck'),prepare=el('prepareReply');
-    const matched=check && open?.reply===observedReply && ev?.refund_id===data.refund_id &&
-      ev.status===data.refund_status && (ev.revision==null||ev.revision===data.binding_revision);
-    const verified=matched && data.balanced===true;
-    if(check&&prepare&&open?.reply===observedReply){
-      check.textContent=data.balanced?'金额核对通过 · 订单预占和累计退款与逐笔记录一致。':'订单金额尚未核实，请刷新退款记录。';
-      if(!matched)check.textContent='关联记录有变化，请刷新退款记录。';
-      const hint=el('successNext');
-      if(hint){
-        const phase=verified?'ok':matched?'unbalanced':'refresh';
-        if(hint.dataset.phase!==phase){
-          hint.dataset.phase=phase;
-          const extra=el('arrivalReview');
-          extra.open=phase==='unbalanced';
-          extra.querySelector('summary').textContent=phase==='unbalanced'?'进一步核查退款记录':'商家反馈未到账？查看记录与补查';
-        }
-        hint.textContent=!verified?'请先核实订单金额，再提交处理结果。':
-          data.status==='resolved'?'商家已确认解决。':data.status==='pending_user_verification'?'处理结果已发送，等待商家确认。':'可以回复商家，告知退款结果。';
-      }
-      prepare.hidden=!verified||contact.querySelector('footer').hidden;
-      prepare.closest('.checkedResult').hidden=prepare.hidden;
+    if(open?.reply===observedReply&&open){
+      open.checkedReply=observedReply;
+      open.dialogState=data;
+      reflectRefund(open,data);
     }
-    contact.querySelector('[data-send="result"]').disabled=!canSubmit(sessions.get(id))||(check?!verified:data.balanced===false);
-  }catch{if(id===currentTicket)contact.querySelector('output').textContent='消息暂时不可用'}
+    contact.querySelector('[data-send="result"]').disabled=!canSubmit(open)||data.balanced===false||contact.querySelector('footer').hidden;
+  }catch{
+    if(id===currentTicket){
+      const s=sessions.get(id);
+      if(s)s.checkedReply=null;
+      reflectRefund(s,null);
+      contact.querySelector('[data-send="result"]').disabled=true;
+      contact.querySelector('output').textContent='消息暂时不可用';
+    }
+  }
   finally{readingChat=false}
 }
 contact.querySelectorAll('[data-send]').forEach(btn=>btn.onclick=async()=>{
@@ -941,10 +971,10 @@ function investigation(s,node){
       <div class="row"><input id="challenge" style="flex:1;min-width:140px" maxlength="160" required placeholder="例如，提交超时，怎么又成功了？"><button class="secondary">补查</button></div>
       <small class="muted">按问题重新查商家记录，不向渠道发请求。</small>
     </form></details><div class="checks" aria-live="polite"></div>`;
-  const success=s.reply.evidence.status==='succeeded'&&s.reply.evidence.order_no.startsWith('PAY-');
-  if(success){
-    panel.querySelector('h3').textContent='到账情况补查';
-    panel.querySelector('#deep').textContent='补查到账情况';
+  const view=refundView(s.reply.evidence);
+  if(view.checked){
+    panel.querySelector('h3').textContent=view.state.detail+'补查';
+    panel.querySelector('#deep').textContent='补查'+view.state.detail;
   }
   const hist=panel.querySelector('.history');
   let renderedFinding=null;
@@ -1079,15 +1109,15 @@ function investigation(s,node){
       };
       const finding=!terminal&&points[rt?.point];
       const insight=x.agent_case?x.audit?.analysis:null;
-      const reviewGap=success&&x.agent_case&&!insight;
-      const title=reviewGap?'暂无额外的到账信息':x.agent_case?(insight?.title||'请人工核对原始记录'):(finding?finding[0]:oldTitle);
+      const reviewGap=!!(x.agent_case&&!insight||x.audit&&x.audit.result!=='passed');
+      const title=reviewGap?view.state.gap:insight?insight.title:(finding?finding[0]:oldTitle);
       const canRecover=state==='pending'&&rt?.recover===true&&(!rt.point||rt.point==='worker_stopped')&&waiting&&!x.attempts.length;
       const audit=x.audit;
       const diagnosis=audit?.result==='passed'
         ? audit.items.map(item=>'<p>'+(item.record?'<small class="muted">'+esc(item.record)+' </small>':'')+esc(plain(item.text))+'</p>').join('')
-        : reviewGap?'<p>本次补查未形成可靠结论。若商家仍未收到款项，可索取原支付渠道的入账记录。</p>':audit?'<p>未获得通过审核的诊断，请核对原始记录。</p>':explain(x);
-      const badge=reviewGap?'':audit?audit.reason+' · '+(audit.result==='passed'?'证据复核通过':'待人工核实'):'';
-      const origin=reviewGap?'到账补查':x.agent_case?(insight?'Agent 分析':'人工复核'):rt?.verified?'Agent 判断 · 记录核对通过':rt?.candidate?'按业务记录核对 · 模型结论未确认':x.provider==='ark'?'调查结果':'规则查证';
+        : reviewGap?'<p>本轮调查没有形成可靠解释，以下是已取得的记录。</p>'+explain(x):explain(x);
+      const badge=reviewGap?'分析未通过复核':audit?'证据复核通过':'';
+      const origin=reviewGap?'调查记录':x.agent_case?'Agent 分析':rt?.verified?'Agent 判断 · 记录核对通过':rt?.candidate?'按业务记录核对 · 模型结论未确认':x.provider==='ark'?'调查结果':'规则查证';
       hist.innerHTML=`<div class="finding"><small>${esc(origin)} · ${esc(latest.time)}${badge?' · '+esc(badge):''}</small>
         <h3>${esc(title)}</h3>
         ${insight?'<p>'+esc(insight.analysis)+'</p><p><b>还缺什么</b>　'+esc(insight.gap)+'</p><p><b>建议核查</b>　'+esc(insight.advice)+'</p>':finding?'<p>'+esc(finding[1])+'</p>':''}
@@ -1095,7 +1125,7 @@ function investigation(s,node){
         ${rt?.candidate?'<p>模型初判 · '+esc(points[rt.candidate]?.[0]|| (rt.candidate==='uncertain'?'证据不足':'未取得有效判断'))+'</p>':''}
         ${rt?rt.notes.map(n=>'<p>'+esc(n)+'</p>').join(''):''}
         ${diagnosis}
-        ${audit?explain(x):''}</details>
+        ${audit&&!reviewGap?explain(x):''}</details>
         <button class="source" data-source="journey">核对时间线</button>
         <details><summary>排查过程</summary><small class="muted">${esc(routeNote(x))}</small></details></div>`;
       const plans=node.querySelector('.solutions:not(.checkedResult)');
@@ -1312,8 +1342,8 @@ function renderDesk(s,box){
     el('followHead').querySelector('h2').textContent='退款进度';
     el('followHead').querySelector('.badge').textContent='尾号 '+r.evidence.refund_id.slice(-6);
     const state=r.evidence.status;
-    const headline={succeeded:'退款成功',failed:'退款失败',pending:'等待提交',processing:'等待渠道通知',unknown:'等待确认退款结果'}[state];
-    const next={succeeded:r.evidence.order_no.startsWith('PAY-')?'正在核对订单金额…':'可以把处理结果回复给用户。',failed:'请核实失败原因，再联系用户。',unknown:'请先核对提交和查单记录，避免重复退款。',processing:'等待渠道通知，或向渠道查询原单进度。',pending:'请检查 Worker 是否已领取提交任务。'}[state];
+    const view=refundView(r.evidence);
+    const headline=view.state.title;
     const summary=node.querySelector('.facts');summary.style.marginTop='12px';
     node.querySelector('.legacyAdvice')?.remove();
     const notice=s.log.findLast(x=>x[0]==='mine')?.[1]||'';
@@ -1321,7 +1351,7 @@ function renderDesk(s,box){
     summary.className='outcome'+(state==='succeeded'?'':' wait');
     summary.innerHTML=`<h3>${esc(v.currency==='CNY'?(v.amount/100).toFixed(2)+' 元':money(v.amount))} · ${esc(headline)}</h3>
     ${timeout?'<p>'+(pending?'渠道响应超时。':'提交时曾超时，现已核实渠道结果。')+'</p>':''}
-    <p${state==='succeeded'&&r.evidence.order_no.startsWith('PAY-')?' id="successNext"':''}>${pending?'点击下方查证，核对提交任务、渠道响应和通知记录。':esc(next)}</p>${/限制|中断|未核实/.test(notice)?'<p>'+esc(notice)+'</p>':''}
+    <p${view.checked?' id="refundNext"':''}>${esc(view.checked?'':view.state.next)}</p>${/限制|中断|未核实/.test(notice)?'<p>'+esc(notice)+'</p>':''}
     <details><summary>查看订单金额</summary>暂时保留的退款额度 ${esc(money(v.reserved))}<br>累计已退款 ${esc(money(v.settled))}</details>`;
 
     node.querySelector('.warn')?.remove();
@@ -1357,9 +1387,9 @@ function renderDesk(s,box){
       summary.querySelector('h3').textContent=summary.querySelector('h3').textContent.replace('等待提交','等待 Worker 领取');
       summary.querySelector('p').textContent='提交任务已入队，尚未向渠道发起退款。';
     }
-    if(!pending&&r.evidence.order_no.startsWith('PAY-')){
+    if(view.checked){
       const verify=document.createElement('p');verify.id='balanceCheck';verify.textContent='正在核对订单金额…';
-      if(state==='succeeded')summary.querySelector('#successNext').textContent='';
+
       summary.append(verify);
       const reply=document.createElement('button');reply.id='prepareReply';reply.textContent='填写处理结果';reply.hidden=true;
       reply.onclick=()=>{
@@ -1369,19 +1399,16 @@ function renderDesk(s,box){
         field.focus();contact.scrollIntoView({block:'center'});
       };
       const verified=document.createElement('section');verified.className='solutions checkedResult';
-      verified.innerHTML='<h3>建议处理方案</h3><div class="solution"><b>回复商家</b><p>核对退款结果与金额后，将处理结果交给商家确认。</p></div>';
-      verified.querySelector('.solution').append(reply);
+      verified.innerHTML='<h3>回复商家</h3>';
+      verified.append(reply);
       verified.hidden=true;
       const panel=node.querySelector('.history').parentElement;
-      if(state==='succeeded'){
-        const extra=document.createElement('details');
-        extra.id='arrivalReview';
-        extra.innerHTML='<summary>商家反馈未到账？查看记录与补查</summary>';
-        verified.innerHTML='<h3>回复商家</h3>';
-        verified.append(reply);
-        panel.before(verified,extra);
-        extra.append(panel);
-      }else panel.after(verified);
+      const extra=document.createElement('details');
+      extra.id='refundReview';
+      extra.innerHTML='<summary>'+esc(view.state.optional)+'</summary>';
+      panel.before(verified,extra);
+      extra.append(panel);
+      if(s.checkedReply===r)reflectRefund(s,s.dialogState);
     }
     summary.append(actions);
 

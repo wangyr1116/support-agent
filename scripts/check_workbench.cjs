@@ -87,6 +87,7 @@ async function main() {
       submit_timeout:'channel',callback:'webhook',delivery_fail:'webhook',off:'off',blind:'blind'};
     for(const [mode,stage] of Object.entries(stages)){
       await p.click('#ordersTab');
+      await p.waitForSelector('#shop:not([inert]) #newOrder button');
       await p.click('#newOrder button');
       await p.waitForSelector('[data-action=pay]');
       if(stage==='pay')await arm(stage,mode);

@@ -129,10 +129,10 @@ async function main() {
     console.log('reply + merchant follow-up + targeted read + reopen: 1 deep inspection');
     await w.click('.solutions [data-sync]');
     await w.waitForSelector('#prepareReply:visible');
-    const extra=w.locator('#arrivalReview');
+    const extra=w.locator('#refundReview');
     assert.equal(await extra.evaluate(el=>el.open),false);
     assert.equal(await w.locator('#deep').isVisible(),false);
-    assert.match(await w.locator('#successNext').innerText(),/回复商家/);
+    assert.match(await w.locator('#refundNext').innerText(),/回复商家/);
     assert.equal(inspections.filter(r=>r.deep).length,1);
     if(!live){
       // Simulate an inconclusive optional analysis, without calling a provider.
@@ -153,7 +153,7 @@ async function main() {
         payload.balanced=false;
         await route.fulfill({response,json:payload});
       });
-      await w.locator('#successNext[data-phase=unbalanced]').waitFor({timeout:6000});
+      await w.locator('#refundNext[data-phase=unbalanced]').waitFor({timeout:6000});
       assert(await w.locator('#prepareReply').isHidden());
       assert(await w.locator('[data-send=result]').isDisabled());
       assert(await w.locator('#deep').isVisible());
