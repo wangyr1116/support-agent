@@ -196,11 +196,25 @@
     </details>
   </section>
   <section>
+    <button id="toChat" class="secondary" style="margin-bottom:10px" hidden onclick="contact.scrollIntoView({block:'center'})">与商家沟通 ↓</button>
     <div class="card" id="follow">
       <div class="row" id="followHead"><h2>退款续查</h2><span class="badge">只读</span></div>
       <div id="context">请选择工单</div>
       <div id="dialog" role="log" aria-live="polite"></div>
       <div id="controls"></div><div id="followNote" role="status"></div>
+    </div>
+    <div class="card" id="supportChat" hidden>
+      <div class="statusline"><h2>与商家沟通</h2><small></small></div>
+      <article aria-live="polite"></article>
+      <footer hidden>
+        <textarea style="margin:12px 0" aria-label="给商家的消息" placeholder="输入追问、处理进度或核实后的结果" maxlength="1200"></textarea>
+        <div class="row">
+          <button class="secondary" data-import>填入回复草稿</button>
+          <button class="secondary" data-send="reply">发送追问或进度</button>
+          <button data-send="result" disabled>提交处理结果</button>
+        </div>
+      </footer>
+      <output></output>
     </div>
     <div class="card" id="runPanel">
       <div class="row" style="justify-content:space-between">
@@ -270,7 +284,12 @@ async function api(url, options) {
   if (!resp.ok || body.ok === false) throw new Error(JSON.stringify(body.error || body));
   return body.data;
 }
-async function loadTickets() {
+let lastList='', listRequest=0;
+if(location.host==='127.0.0.1:18746'){
+  setInterval(()=>loadTickets(true),4000);
+}
+async function loadTickets(background=false) {
+  const requestNo=++listRequest;
   try {
     const base=await api('/api/m3/tickets');
     if((location.host==='127.0.0.1:18746')){
@@ -280,20 +299,26 @@ async function loadTickets() {
       if(timeoutIndex>1) base.splice(1,0,base.splice(timeoutIndex,1)[0]);
       base.push(...await api('/api/m3/examples'));
     }
+    if(requestNo!==listRequest)return;
+    const snapshot=JSON.stringify(base.map(t=>[t.ticket_id,t.status,t.order_no]));
+    if(background&&snapshot===lastList)return;
+    lastList=snapshot;
     tickets=base;
     document.querySelector('main section h2').textContent='工单列表 · '+tickets.length;
     document.getElementById('ticketList').innerHTML = tickets.length ? tickets.map(t => `
       <button class="ticket ${currentTicket===t.ticket_id?'active':''}" onclick="selectTicket('${t.ticket_id}')">
         <span class="badge">${esc(({user_api:'用户接口',async_refund:'异步退款异常',user_report:'主动报障'})[t.ticket_kind] || '失败记录')}</span>
         <span class="ref">#${esc(t.ticket_id.slice(-6))}</span><b>${esc(t.ticket_id)}</b>
+        ${({investigating:'调查中',pending_user_verification:'待确认',resolved:'已解决'})[t.status]||''}
         <small>${esc(t.ticket_kind==="async_refund"&&t.description?.includes("GATEWAY_TIMEOUT")?"退款提交超时，待核对":t.description)}</small>
       </button>`).join('') : '<span class="muted">暂无工单</span>';
-  } catch (e) { document.getElementById('ticketList').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+  } catch (e) { if(background||requestNo!==listRequest)return; document.getElementById('ticketList').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
 }
 async function selectTicket(id) {
   currentTicket = id;
   const version = ++selectionVersion;
   openFollow(id);
+  openChat(id);
   history.replaceState(null, '', '?ticket=' + encodeURIComponent(id));
   document.getElementById('result').style.display = 'none';
   const t = tickets.find(x => x.ticket_id === id);
@@ -376,6 +401,81 @@ async function runDiagnosis() {
 }
 const el=id=>document.getElementById(id);
 const sessions=new Map();
+function conversationRows(messages){
+  return messages.map(m=>'<div style="margin:8px 0;padding:10px 12px;border-radius:8px;white-space:pre-wrap;background:'+
+    (m.kind==='supplement'?'#eef3f9':'#e9f7f2')+'"><b>'+({reply:'技术支持',result:'处理结果',supplement:'商家补充'})[m.kind]+
+    '</b>　<small>'+esc(m.sent_at.slice(11,19))+'</small><br>'+esc(m.body)+'</div>').join('');
+}
+const contact=el('supportChat');
+let readingChat=false, boundTicket='', chatSnapshot='';
+function openChat(id){
+  const t=tickets.find(x=>x.ticket_id===id);
+  boundTicket=location.host==='127.0.0.1:18746'&&['user_report','async_refund'].includes(t?.ticket_kind)?id:'';
+  contact.dataset.order='';
+  contact.hidden=!boundTicket;
+  document.getElementById('toChat').hidden=!boundTicket;
+  if(!boundTicket)return;
+  chatSnapshot='';
+  contact.querySelector('textarea').value='';
+  contact.querySelector('[data-send="result"]').disabled=true;
+  contact.querySelector('article').textContent='读取消息…';
+  contact.querySelector('output').textContent='';
+  contact.querySelector('footer').hidden=true;
+  syncChat();
+}
+function chatUrl(id){return '/api/m3/tickets/'+encodeURIComponent(id)+'/dialog'}
+function canSubmit(s){
+  return s?.reply?.state==='diagnosis'&&['succeeded','failed'].includes(s.reply.evidence.status)
+    &&!s.busy&&!s.error&&!s.checking&&!s.probing&&!s.running;
+}
+async function syncChat(){
+  const id=boundTicket;
+  if(!id||id!==currentTicket||readingChat)return;
+  readingChat=true;
+  try{
+    const r=await fetch(chatUrl(id));
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    if(id!==currentTicket||id!==boundTicket)return;
+    const stamp=id+':'+data.version+':'+data.status;
+    if(chatSnapshot!==stamp){
+      chatSnapshot=stamp;
+      contact.dataset.version=data.version;
+      const last=data.messages.at(-1);
+      document.getElementById('toChat').textContent=last?.kind==='supplement'?'查看商家补充 ↓':'与商家沟通 ↓';
+      contact.dataset.order=data.order_no||'';
+      contact.querySelector('article').innerHTML=conversationRows(data.messages)||'暂无往来消息';
+      contact.querySelector('small').textContent=({submitted:'已提交',investigating:'调查中',pending_user_verification:'待商家确认',resolved:'已解决'})[data.status];
+      contact.querySelector('footer').hidden=['resolved','pending_user_verification'].includes(data.status);
+      if(data.order_no)contact.querySelector('small').textContent+=' · '+data.order_no;
+    }
+    contact.querySelector('[data-send="result"]').disabled=!canSubmit(sessions.get(id));
+  }catch{if(id===currentTicket)contact.querySelector('output').textContent='消息暂时不可用'}
+  finally{readingChat=false}
+}
+contact.querySelectorAll('[data-send]').forEach(btn=>btn.onclick=async()=>{
+  const id=boundTicket, s=sessions.get(id), note=contact.querySelector('output');
+  const kind=btn.dataset.send, text=contact.querySelector('textarea').value.trim();
+  if(!id||currentTicket!==id||!text||btn.disabled)return;
+  if(kind==='result'&&!canSubmit(s)){note.textContent='请先查到退款结果';return}
+  if(!confirm((kind==='result'?'提交给商家确认？':'发送给商家？')+'\n\n'+text))return;
+  btn.disabled=true;
+  try{
+    const r=await fetch(chatUrl(id),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({version:Number(contact.dataset.version),kind,text,turn:s?.reply?.turn||''})});
+    if(!r.ok)throw Error((await r.json()).detail||'发送失败');
+    if(currentTicket!==id)return;
+    contact.querySelector('textarea').value='';
+    note.textContent='已发送';await syncChat();await loadTickets();
+  }catch(err){if(id===currentTicket)note.textContent=err.message}
+  finally{btn.disabled=false}
+});
+contact.querySelector('[data-import]').onclick=()=>{
+  const draft=!contact.dataset.order?'麻烦提供一下订单号，我帮您核对退款记录。':el('draft')?.value;
+  contact.querySelector('output').textContent=draft?'':'请先查询退款进度';
+  if(draft)contact.querySelector('textarea').value=draft;
+};
+setInterval(syncChat,2500);
 function openFollow(id){
   if(!sessions.has(id)) sessions.set(id,{id,log:[]});
   const s=sessions.get(id);
@@ -1089,7 +1189,7 @@ async function sendFollow(s,body,label){
     s.log.push(['',r.message]);
     if(r.state==='diagnosis'&&el('proof').hidden)s.log.push(['','订单 '+r.evidence.order_no+' · 退款 '+r.evidence.refund_id+' · '+r.evidence.status]);
   }catch(e){s.error='续查未完成，请重新查询以核对最新记录。'}
-  finally{s.busy=false;draw(s);}
+  finally{s.busy=false;draw(s);if(boundTicket===s.id)syncChat();}
 }
 loadTickets().then(()=>{if(tickets.length)selectTicket(tickets.find(t=>t.ticket_id===currentTicket)?.ticket_id||(document.querySelector("main.lab")&&tickets.find(t=>t.ticket_kind==="async_refund")?.ticket_id)||tickets[0].ticket_id)});
 </script>

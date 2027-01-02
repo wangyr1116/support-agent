@@ -29,6 +29,8 @@ def main():
 
     app.post("/api/m3/tickets/{ticket_id}/inspect")(inspect)
     app.post("/api/m3/tickets/{ticket_id}/check-channel")(check_channel)
+    from demo_messages import install_support
+    install_support(app)
     m2_store.init_db()
     app.state.refund_suggest = lambda text, n: None
 
@@ -39,13 +41,13 @@ def main():
             return JSONResponse({}, 403)
         if request.method == "GET" and (
             path in ("/m3", "/api/m3/tickets", "/api/m3/examples")
-            or path.endswith("/runs")
+            or path.endswith(("/runs", "/dialog"))
         ):
             return await call_next(request)
         if (
             request.method == "POST"
             and path.startswith("/api/m3/tickets/")
-            and path.endswith(("/followup", "/inspect", "/check-channel", "/api-check"))
+            and path.endswith(("/followup", "/inspect", "/check-channel", "/api-check", "/dialog"))
             and request.headers.get("origin") == f"http://127.0.0.1:{port}"
         ):
             return await call_next(request)

@@ -102,6 +102,10 @@ def main():
                 install(app, m)
             os.environ["NO_PROXY"] = "127.0.0.1,localhost"
             p = port()
+            if "--demo" in sys.argv:
+                from demo_messages import install_portal
+                secret = secrets.token_hex(32)
+                install_portal(app, secret, f"http://127.0.0.1:{p}")
             server = uvicorn.Server(
                 uvicorn.Config(
                     app, host="127.0.0.1", port=p, lifespan="off", log_level="warning"
@@ -192,6 +196,7 @@ def main():
                     m.CHANNEL_BASE_URL = channel
                     m.settle_channel_batch(0)
                     print(f"商家门户 http://127.0.0.1:{p}/report?ticket={tid}", flush=True)
+                    env["DEMO_DIALOG_TOKEN"] = secret
                     env["LAB_QUERY_TICKET"] = tid
                     sp.run(
                         [
