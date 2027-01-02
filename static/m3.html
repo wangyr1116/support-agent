@@ -280,6 +280,10 @@ function short(value, n=220) {
 }
 async function api(url, options) {
   const resp = await fetch(url, {headers:{'Content-Type':'application/json'}, ...options});
+  if(resp.headers.has('X-Investigation')){
+    document.documentElement.dataset.mode=resp.headers.get('X-Investigation');
+    document.querySelector('header p').textContent=resp.headers.get('X-Investigation')==='agent'?'演示环境 · 模型查证':'演示环境 · 规则查证';
+  }
   const body = await resp.json();
   if (!resp.ok || body.ok === false) throw new Error(JSON.stringify(body.error || body));
   return body.data;
@@ -307,7 +311,7 @@ async function loadTickets(background=false) {
     document.querySelector('main section h2').textContent='工单列表 · '+tickets.length;
     document.getElementById('ticketList').innerHTML = tickets.length ? tickets.map(t => `
       <button class="ticket ${currentTicket===t.ticket_id?'active':''}" onclick="selectTicket('${t.ticket_id}')">
-        <span class="badge">${esc(({user_api:'用户接口',async_refund:'异步退款异常',user_report:'主动报障'})[t.ticket_kind] || '失败记录')}</span>
+        <span class="badge">${esc(({payment:'付款异常',user_api:'用户接口',async_refund:'异步退款异常',user_report:'主动报障'})[t.ticket_kind] || '失败记录')}</span>
         <span class="ref">#${esc(t.ticket_id.slice(-6))}</span><b>${esc(t.ticket_id)}</b>
         ${({investigating:'调查中',pending_user_verification:'待确认',resolved:'已解决'})[t.status]||''}
         <small>${esc(t.ticket_kind==="async_refund"&&t.description?.includes("GATEWAY_TIMEOUT")?"退款提交超时，待核对":t.description)}</small>
@@ -410,7 +414,7 @@ const contact=el('supportChat');
 let readingChat=false, boundTicket='', chatSnapshot='';
 function openChat(id){
   const t=tickets.find(x=>x.ticket_id===id);
-  boundTicket=location.host==='127.0.0.1:18746'&&['user_report','async_refund'].includes(t?.ticket_kind)?id:'';
+  boundTicket=location.host==='127.0.0.1:18746'&&['user_report','async_refund','payment'].includes(t?.ticket_kind)?id:'';
   contact.dataset.order='';
   contact.hidden=!boundTicket;
   document.getElementById('toChat').hidden=!boundTicket;
@@ -425,6 +429,7 @@ function openChat(id){
 }
 function chatUrl(id){return '/api/m3/tickets/'+encodeURIComponent(id)+'/dialog'}
 function canSubmit(s){
+  if(s?.payment)return ['paid','rejected'].includes(s.payment.state);
   return s?.reply?.state==='diagnosis'&&['succeeded','failed'].includes(s.reply.evidence.status)
     &&!s.busy&&!s.error&&!s.checking&&!s.probing&&!s.running;
 }
@@ -437,7 +442,10 @@ async function syncChat(){
     if(!r.ok)throw Error();
     const data=await r.json();
     if(id!==currentTicket||id!==boundTicket)return;
-    const stamp=id+':'+data.version+':'+data.status;
+    const stamp=id+':'+data.version+':'+data.status+':'+data.payment?.state;
+    if(data.payment&&stamp!==chatSnapshot){
+      const s=sessions.get(id);s.payment=data.payment;draw(s);
+    }
     if(chatSnapshot!==stamp){
       chatSnapshot=stamp;
       contact.dataset.version=data.version;
@@ -658,6 +666,17 @@ function draw(s){
   const chat=el('dialog'), box=el('controls'), r=s.reply;
   chat.replaceChildren();box.replaceChildren();
   el('followHead').querySelector('.badge').textContent='只读';
+  if(t?.ticket_kind==='payment'){
+    el('followHead').querySelector('h2').textContent='付款核对';
+    el('proof').innerHTML='<div class="card">正在读取支付记录…</div>';
+    const pay=s.payment;
+    if(!pay)return;
+    const label={paid:'已付款',timeout:'付款结果待确认',rejected:'渠道已拒绝'}[pay.state];
+    el('proof').innerHTML='<div class="card"><h2>付款记录</h2>故障单 '+esc(pay.incident)+'<p>订单 '+esc(pay.order_no)+'</p><p>首次响应 · '+(pay.outcome==='timeout'?'超时':'拒绝')+'</p>最新状态 · '+label+'</div>';
+    box.innerHTML='<div class="facts"><b>¥'+(pay.amount/100).toFixed(2)+' · '+label+'</b></div><label for="draft">回复草稿</label><textarea id="draft"></textarea>';
+    el('draft').value={paid:'已核对原订单，付款成功，无需再次支付。',timeout:'付款结果尚未确认，请在收银台查询原订单，暂勿重复付款。',rejected:'渠道已拒绝本次付款，请核对支付方式。'}[pay.state];
+    return;
+  }
   if(!el('proof').hidden){
     const ev=r?.evidence||{};
     el('proof').innerHTML='<div class="card"><h2>工单证据</h2><div class="muted">工单编号</div><code>'+esc(s.id)+'</code><h3>核对进度</h3>'+esc(s.busy?'读取中…':s.error?'记录已失效，请重新查询':r?.state==='diagnosis'?r.message:r?.state==='manual_handoff'?'待人工核实':ev.candidates?'查到 '+ev.candidates.length+' 笔候选，等待确认。':'查询后显示对应的退款记录。')+(!s.busy&&!s.error&&ev.refund_id?'<h3>订单号</h3>'+esc(ev.order_no)+'<h3>退款编号</h3>'+esc(ev.refund_id):'')+'</div>';
@@ -770,7 +789,7 @@ function investigation(s,node){
   panel.className='step';
   node.querySelector('[data-do]').parentElement.before(panel);
 
-  panel.innerHTML=`<div class="statusline"><h3>排查退款异常</h3><button id="deep">启动 Agent 排障</button></div>
+  panel.innerHTML=`<div class="statusline"><h3>排查退款异常</h3><button id="deep">${document.documentElement.dataset.mode==="rules"?"启动规则排障":"启动 Agent 排障"}</button></div>
     <div class="history" aria-live="polite"></div>
     <form hidden><label for="challenge">追问这笔退款 · 只读复核</label>
       <div class="row"><input id="challenge" style="flex:1;min-width:140px" maxlength="160" required placeholder="例如，提交超时，怎么又成功了？"><button class="secondary">补查</button></div>

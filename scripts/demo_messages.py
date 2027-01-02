@@ -44,11 +44,16 @@ def install_portal(app, secret, origin):
         c.execute("""SELECT status,order_no,ticket_kind,refund_id FROM tickets
                      WHERE ticket_id=%s""" + (" FOR UPDATE" if lock else ""), (ticket,))
         row = c.fetchone()
-        if not row or row["ticket_kind"] not in ("async_refund", "user_report"):
+        if not row or row["ticket_kind"] not in ("async_refund", "user_report", "payment"):
             raise HTTPException(404, "工单不存在")
         c.execute("""SELECT id,kind,body,sent_at FROM demo_messages
                      WHERE ticket=%s ORDER BY id""", (ticket,))
         messages = list(c.fetchall())
+        if row["ticket_kind"] == "payment":
+            c.execute("""SELECT order_no,amount,incident,state,outcome FROM demo_checkout
+                         WHERE ticket_id=%s AND order_no=%s""", (ticket,row["order_no"]))
+            row["payment"] = c.fetchone()
+            check(row["payment"], "付款记录不匹配")
         return dict(row, messages=messages, version=messages[-1]["id"] if messages else 0)
 
     @app.get("/lab/dialog/{ticket}")
@@ -82,7 +87,10 @@ def install_portal(app, secret, origin):
                     VALUES(%s,'order',%s,'user_provided','portal')""", (ticket,msg.order))
                 text += "（补充订单号 " + msg.order + "）"
             status = "investigating"
-            if msg.kind == "result":
+            if msg.kind == "result" and row["ticket_kind"] == "payment":
+                check(row["payment"]["state"] in ("paid","rejected"), "付款结果待确认")
+                status = "pending_user_verification"
+            elif msg.kind == "result":
                 table = "m5_refund_requests" if row["ticket_kind"] == "async_refund" else "refund_requests"
                 c.execute(f"SELECT status FROM {table} WHERE order_no=%s AND refund_id=%s",
                           (row["order_no"], msg.turn))
@@ -123,7 +131,7 @@ def install_support(app):
     def post(ticket: str, msg: Message):
         check(msg.kind != "supplement")
         body = msg.model_dump()
-        if msg.kind == "result":
+        if msg.kind == "result" and forward(ticket)["ticket_kind"] != "payment":
             with m2_store.db() as db:
                 check(db.execute("SELECT 1 FROM sqlite_master WHERE name='refund_followups'").fetchone())
                 row = db.execute("""SELECT result FROM refund_followups

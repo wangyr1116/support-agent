@@ -104,6 +104,8 @@ def main():
             p = port()
             if "--demo" in sys.argv:
                 from demo_messages import install_portal
+                from app.demo_payments import register
+                register(app, f"http://127.0.0.1:{p}")
                 secret = secrets.token_hex(32)
                 install_portal(app, secret, f"http://127.0.0.1:{p}")
             server = uvicorn.Server(

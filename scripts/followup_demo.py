@@ -1,5 +1,6 @@
 """Loopback practice UI. Uses synthetic tickets only."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -43,7 +44,10 @@ def main():
             path in ("/m3", "/api/m3/tickets", "/api/m3/examples")
             or path.endswith(("/runs", "/dialog"))
         ):
-            return await call_next(request)
+            response = await call_next(request)
+            if path == "/api/m3/tickets":
+                response.headers["X-Investigation"] = "agent" if os.getenv("LAB_PLANNER") == "ark" else "rules"
+            return response
         if (
             request.method == "POST"
             and path.startswith("/api/m3/tickets/")
