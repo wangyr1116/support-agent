@@ -502,15 +502,29 @@ def probe(
     routes = []
     fallback = False
     retried = False
-    for _ in range(3):
+    for step in range(4):
+        if step == 3:
+            # One extra read only when model-led investigation lacks execution evidence.
+            if planner is not choose_native or fallback or not ticket_id:
+                break
+            if "logs" in views and not views["logs"] and "jobs" not in views:
+                extra = "jobs"
+            elif "jobs" in views and "logs" not in views and (
+                not views["jobs"] or any(status in ("retry", "dead") for _, status in views["jobs"])
+            ):
+                extra = "logs"
+            else:
+                break
         options = [
             k
             for k in ("channel", "scope", "logs", "jobs")
             if k not in views and (k != "logs" or ticket_id)
         ]
         required = [k for k in ("channel", "scope") if k not in views]
-        if reserve and len(required) == 3 - len(views):
+        if reserve and required and len(required) == 3 - len(views):
             options = required
+        if step == 3:
+            options = [extra] if extra in options else []
         if not options:
             break
         while not fallback:
@@ -562,7 +576,8 @@ def probe(
         if tool == "scope":
             data["scope"] = views[tool] = result["scope"]
         elif tool == "channel":
-            views[tool] = [a["http_status"] for a in data["attempts"]][:10]
+            views[tool] = ([(a.get("direction"), a["http_status"]) for a in data["attempts"][:10]]
+                           if planner is choose_native else [a["http_status"] for a in data["attempts"][:10]])
         else:
             views[tool] = [(j["job_type"], j["status"]) for j in data["jobs"]][:10]
         answers.append(result["answer"])

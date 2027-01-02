@@ -1060,9 +1060,9 @@ function investigation(s,node){
       const canRecover=state==='pending'&&rt?.recover===true&&(!rt.point||rt.point==='worker_stopped')&&waiting&&!x.attempts.length;
       const audit=x.audit;
       const diagnosis=audit?.result==='passed'
-        ? audit.items.map(item=>'<p>'+esc(plain(item.text))+'</p>').join('')
+        ? audit.items.map(item=>'<p>'+(item.record?'<small class="muted">'+esc(item.record)+' </small>':'')+esc(plain(item.text))+'</p>').join('')
         : audit?'<p>未获得通过审核的诊断，请核对原始记录。</p>':explain(x);
-      const badge=audit?audit.reason+' · '+(audit.result==='passed'?'逐句审核通过':'待人工核实'):'';
+      const badge=audit?audit.reason+' · '+(audit.result==='passed'?'证据复核通过':'待人工核实'):'';
       const origin=rt?.verified?'Agent 判断 · 记录核对通过':rt?.candidate?'按业务记录核对 · 模型结论未确认':x.provider==='ark'?'调查结果':'规则查证';
       hist.innerHTML=`<div class="finding"><small>${esc(origin)} · ${esc(latest.time)}${audit?' · '+esc(badge):''}</small>
         <h3>${esc(title)}</h3>

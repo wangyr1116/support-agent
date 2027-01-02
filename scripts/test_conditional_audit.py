@@ -10,7 +10,7 @@ class AuditCases(TestCase):
             "jobs": [],
             "attempts": [dict(direction="submit", http_status=504)],
         }
-        self.good = {"items": [{"text": "渠道返回504。", "refs": ["E2"]}]}
+        self.good = {"refs": ["E2.1"], "check": "original"}
 
     def test_routes(self):
         for q, reason in [
@@ -30,42 +30,82 @@ class AuditCases(TestCase):
             c.RouteError("timeout"),
             {"1": "pass"},
         ]:
-            with patch.object(c, "report_json", side_effect=[self.good, v]) as model:
+            with patch.object(
+                c,
+                "report_json",
+                side_effect=[
+                    self.good,
+                    dict(v, **{"2": "pass", "3": "pass"})
+                    if isinstance(v, dict) and "1" in v
+                    else v,
+                ],
+            ) as model:
                 status, answer = c.assess("为什么", "原因分析", self.now, self.data)
                 self.assertEqual(bool(answer), v == {"1": "pass"})
                 self.assertEqual("items" in status, bool(answer))
                 self.assertEqual(model.call_count, 2)
 
-    def test_bad_report(self):
-        for text, refs in [
-            ("重发", ["E1"]),
-            ("退款已成功", ["E1"]),
-            ("超时", ["E9"]),
-            ("超时", []),
+    def test_untrusted_content(self):
+        for draft in [
+            {"refs": ["E3.1"], "check": "logs"},
+            {"refs": [], "check": "original"},
+            {"refs": ["E1"], "check": "resubmit"},
+            dict(self.good, text="退款已成功"),
+            {"refs": ["E2.1", "E2.1"], "check": "manual"},
+            {"refs": [{}], "check": "logs"},
         ]:
-            with patch.object(
-                c, "report_json", return_value={"items": [dict(text=text, refs=refs)]}
-            ) as model:
-                self.assertEqual(
-                    c.assess("为什么", "原因分析", self.now, self.data)[0]["result"],
-                    "rule_block",
-                )
+            with patch.object(c, "report_json", return_value=draft) as model:
+                state, answer = c.assess("为什么", "原因分析", self.now, self.data)
+                self.assertIsNone(answer)
                 self.assertEqual(model.call_count, 1)
 
-    def test_negation_scope(self):
-        for text in ["暂勿重试退款", "无法确认能否再退。", "不能证明退款已到账。",
-                     "避免重复退款风险。", "暂勿强制释放预占。"]:
-            self.assertFalse(c.unsupported(text, ["E1"], "unknown", [], []), text)
-        for text in ["暂勿重试退款，建议重新提交", "不能证明已到账，但可直接退款",
-                     "不是不要重试退款", "暂勿重发；强制释放预占", "已经到账"]:
-            self.assertTrue(c.unsupported(text, ["E1"], "unknown", [], []), text)
+    def test_conflicting_layers(self):
+        self.now["evidence"]["status"] = "failed"
+        self.data["attempts"] = [dict(direction="query", http_status=200)]
+        self.data["jobs"] = [dict(job_type="query_refund", status="succeeded")]
+        with patch.object(
+            c,
+            "report_json",
+            side_effect=[
+                dict(refs=["E2.1", "E3.1"], check="manual"),
+                dict.fromkeys("1234", "pass"),
+            ],
+        ):
+            result, answer = c.assess("矛盾吗", "记录冲突", self.now, self.data)
+            self.assertIn("商家原单状态为失败", answer)
+            self.assertIn("查单请求返回 HTTP 200", answer)
+            self.assertIn("查单任务状态为成功", answer)
+            self.assertIn("人工核实", answer)
+            self.assertEqual(result["check"], "manual")
 
-    def test_evidence_scope(self):
-        def blocked(text, refs):
-            return c.unsupported(text,refs,"succeeded",[("query",200)],[("query_refund","succeeded")])
-        for text, refs in [("查单和后台任务均显示succeeded", ["E2","E3"]),
-                           ("原单成功", ["E2"]), ("查单结果为成功", ["E2"]),
-                           ("HTTP 200证明退款成功", ["E1","E2"]),
-                           ("查单返回504", ["E2"]), ("任务成功", ["E1"])]:
-            self.assertTrue(blocked(text,refs),text)
-        self.assertFalse(blocked("原单成功，查单返回200，任务成功", ["E1","E2","E3"]))
+    def test_safety_note(self):
+        with patch.object(
+            c, "report_json", side_effect=[self.good, dict.fromkeys("123", "pass")]
+        ):
+            _, answer = c.assess("再退吗", "操作风险", self.now, self.data)
+            self.assertIn("暂勿变更原单", answer)
+
+    def test_directed_retry(self):
+        from scripts import demo_investigation as demo
+
+        now = dict(
+            evidence=dict(refund_id="r", status="unknown"),
+            snapshot=dict(
+                job_rows=[dict(job_type="query_refund", status="retry")],
+                channel_rows=[dict(direction="query", http_status=504)],
+            ),
+        )
+
+        def planner(views, options):
+            if "channel" in views:
+                self.assertEqual(views["channel"], [("query", 504)])
+            return next(k for k in ("channel", "jobs", "scope", "logs") if k in options)
+
+        with (
+            patch.object(demo, "choose_native", planner),
+            patch.object(demo.PortalClient, "_request", return_value={"data": []}),
+            patch.object(demo, "timeline", return_value=[]),
+        ):
+            result = demo.probe(now, planner, "ticket")
+            self.assertEqual(result["trace"], ["channel", "jobs", "scope", "logs"])
+            self.assertIn("logs", result["missing"])

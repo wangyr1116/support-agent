@@ -15,7 +15,7 @@ class TicketActions(unittest.TestCase):
             ),
             evidence=dict(status="unknown", order_no="O", refund_id="R"),
         )
-        self.data = dict(attempts=[dict(http_status=504)], jobs=[])
+        self.data = dict(attempts=[dict(direction="submit", http_status=504)], jobs=[])
 
     @patch.dict(os.environ, LAB_QUERY_TICKET="a")
     def test_permissions(self):
@@ -49,8 +49,8 @@ class TicketActions(unittest.TestCase):
                     audit,
                     "report_json",
                     side_effect=[
-                        dict(items=[dict(text="渠道返回504。", refs=["E2"])]),
-                        {"1": verdict},
+                        dict(refs=["E2.1"], check="original"),
+                        {"1": verdict, "2": "pass", "3": "pass"},
                     ],
                 ),
             ):

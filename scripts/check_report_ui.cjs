@@ -85,6 +85,10 @@ async function main() {
     if(live){
       console.log('conditional audit',report.conditional_audit, report.audit?.reason,report.audit?.result);
       assert(report.conditional_audit && report.audit);
+      assert.equal(report.audit.result,'passed');
+      assert.equal(report.audit.items[0].record,'E1');
+      assert(report.audit.items.some(row=>row.record?.startsWith('E2.') && row.text.includes('504')));
+      assert(report.trace.length<=4 && new Set(report.trace).size===report.trace.length);
     }
     await w.waitForSelector('.finding',{timeout:live?100000:15000});
     if(live)assert((await w.locator('.finding').innerText()).includes('Agent 判断'));
