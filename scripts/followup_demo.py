@@ -37,6 +37,10 @@ def main():
     from demo_messages import install_support
     install_support(app)
     m2_store.init_db()
+    from candidate_router import recommend
+    from ark_planner import report_json
+    model = report_json if os.getenv("LAB_PLANNER") == "ark" else None
+    app.state.report_suggest = lambda text, rows: recommend(text, rows, model)
     app.state.refund_suggest = lambda text, n: None
 
     @app.middleware("http")

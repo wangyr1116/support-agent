@@ -809,6 +809,11 @@ function draw(s){
     return '<span class="badge">第 '+(i+1)+' 项'+esc(caption)+'</span><code>'+esc(id)+'</code>';
   }
   if(r.state==='confirm'){
+    if(r.suggestion_source){
+      const note=document.createElement('strong');
+      note.textContent=(r.suggestion_source==='model'?'Agent 推荐':'按描述匹配')+'第 '+r.position+' 笔，请核对金额和申请时间。';
+      box.append(note);
+    }
     r.evidence.candidates.forEach((id,i)=>{
       const item=document.createElement('div');
       item.className='pick';
@@ -824,6 +829,8 @@ function draw(s){
   if(r.evidence.details){
     const tip=document.createElement('p');tip.className='muted';
     tip.textContent='按申请时间从新到旧排列。先核对金额和尾号，确认后进入排障。';
+    if(document.documentElement.dataset.mode==='agent')
+      tip.textContent+=' 复杂描述会将筛选后的文字和金额发给模型，请只用模拟数据。';
     box.append(tip);
   }
   r.evidence.candidates.forEach((id,i)=>{
@@ -833,7 +840,7 @@ function draw(s){
   const form=document.createElement('form');form.className='row';
   form.innerHTML='<input aria-label="回复" maxlength="200" placeholder="试试输入 2 或最新那笔" required><button>发送</button>';
   form.onsubmit=e=>{e.preventDefault();const text=form.firstChild.value.trim();if(text)sendFollow(s,{text},text)};
-  if(r.evidence.details)form.querySelector('input').placeholder='例如：尾号 a12345、30 元、最早那笔';
+  if(r.evidence.details)form.querySelector('input').placeholder='例如：尾号 a12345、两笔30元里后申请的那笔';
   box.append(form);
 }
 function reportDraft(s,box){
@@ -1057,13 +1064,13 @@ function investigation(s,node){
         : audit?'<p>未获得通过审核的诊断，请核对原始记录。</p>':explain(x);
       const badge=audit?audit.reason+' · '+(audit.result==='passed'?'逐句审核通过':'待人工核实'):'';
       const origin=rt?.verified?'Agent 判断 · 记录核对通过':rt?.candidate?'按业务记录核对 · 模型结论未确认':x.provider==='ark'?'调查结果':'规则查证';
-      hist.innerHTML=`<div class="finding"><small>${esc(origin)} · ${esc(latest.time)}</small>
+      hist.innerHTML=`<div class="finding"><small>${esc(origin)} · ${esc(latest.time)}${audit?' · '+esc(badge):''}</small>
         <h3>${esc(title)}</h3>
         ${finding?'<p>'+esc(finding[1])+'</p>':''}
         <details><summary>查看依据与运行记录</summary>
         ${rt?.candidate?'<p>模型初判 · '+esc(points[rt.candidate]?.[0]|| (rt.candidate==='uncertain'?'证据不足':'未取得有效判断'))+'</p>':''}
         ${rt?rt.notes.map(n=>'<p>'+esc(n)+'</p>').join(''):''}
-        ${badge?'<small class="muted">'+esc(badge)+'</small>':''}${diagnosis}
+        ${diagnosis}
         ${audit?explain(x):''}</details>
         <button class="source" data-source="journey">核对时间线</button>
         <details><summary>排查过程</summary><small class="muted">${esc(routeNote(x))}</small></details></div>`;

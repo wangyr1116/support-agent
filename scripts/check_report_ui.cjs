@@ -62,13 +62,30 @@ async function main() {
     await w.fill('[aria-label=回复]','30元');
     await w.locator('[aria-label=回复]').press('Enter');
     await w.getByText(/还不能唯一定位/).waitFor();
+    if(live){
+      const proposal=w.waitForResponse(r=>r.url().endsWith('/followup'),{timeout:35000});
+      await w.fill('[aria-label=回复]','两笔30元里后申请的那笔');
+      await w.locator('[aria-label=回复]').press('Enter');
+      const reply=(await (await proposal).json()).data;
+      console.log('candidate',reply.state,reply.suggestion_source,reply.position);
+      assert.equal(reply.suggestion_source,'model');
+      assert.equal(reply.position,1);
+      await w.getByText(/Agent 推荐第 1 笔/).waitFor();
+      await btn('不是这笔，重新选择').click();
+    }
     await w.fill('[aria-label=回复]','最新那笔');
     await w.locator('[aria-label=回复]').press('Enter');
     await btn('确认，查询这笔').click();
     await w.waitForSelector('#journey');
     const inspections=[];
     w.on('request',r=>{if(r.url().endsWith('/inspect'))inspections.push(r.postDataJSON())});
+    const inspection=w.waitForResponse(r=>r.url().endsWith('/inspect'),{timeout:100000});
     await w.click('#deep');
+    const report=(await (await inspection).json()).data;
+    if(live){
+      console.log('conditional audit',report.conditional_audit, report.audit?.reason,report.audit?.result);
+      assert(report.conditional_audit && report.audit);
+    }
     await w.waitForSelector('.finding',{timeout:live?100000:15000});
     if(live)assert((await w.locator('.finding').innerText()).includes('Agent 判断'));
     const initial=await w.locator('.finding h3').innerText();

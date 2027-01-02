@@ -421,16 +421,24 @@ def followup(ticket_id: str, payload: Reply, request: Request):
         ids = previous["candidates"]
         choice = explicit_choice(payload.text, ids)
         if not choice:
-            suggest = getattr(request.app.state, "refund_suggest", None)
-            try:
-                index = candidate_position(payload.text, len(ids)) or report_position(payload.text, previous.get("details")) or (
-                    suggest(payload.text, len(ids)) if suggest else None
-                )
-            except Exception:
-                index = None
+            router = getattr(request.app.state, "report_suggest", None)
+            source = None
+            if router and previous.get("details") and "revision" in previous:
+                index, source = router(payload.text, previous["details"])
+            else:
+                suggest = getattr(request.app.state, "refund_suggest", None)
+                try:
+                    index = candidate_position(payload.text, len(ids)) or report_position(payload.text, previous.get("details")) or (
+                        suggest(payload.text, len(ids)) if suggest else None
+                    )
+                except Exception:
+                    index = None
             if type(index) is not int or not 1 <= index <= len(ids):
                 return respond(
-                    dict(prior, message="还不能唯一定位，请核对退款尾号或选择列表中的一笔。"),
+                    dict(prior, message={
+                        "offline": "当前为规则模式，请提供退款尾号或直接选择。",
+                        "unavailable": "Agent 暂时不可用，请核对尾号或直接选择。",
+                    }.get(source, "还不能唯一定位，请核对退款尾号或选择列表中的一笔。")),
                     payload.turn,
                 )
             rid = ids[index - 1]
@@ -440,6 +448,8 @@ def followup(ticket_id: str, payload: Reply, request: Request):
                 **previous,
             )
             result.update(suggested_id=rid, position=index)
+            if source:
+                result["suggestion_source"] = source
     if result is None and previous and "revision" in previous and choice and prior["state"]=="ask":
         if choice not in previous["candidates"]:
             raise HTTPException(409,"请核对候选记录")
