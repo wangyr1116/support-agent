@@ -1,5 +1,7 @@
 # Support Agent · 退款工单排障助手
 
+**版本与入口**　当前 main 展示基础工单诊断。[工单调查工作台](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split#体验工作台)（18746）使用临时沙箱，演示追问、人工查单和隔离复测。[Docker Compose 联调](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split#快速部署推荐)（18020）用于基础诊断、门户与知识库联调、数据恢复。两者均需 Support 和 Portal 的 `delivery/refund-split` 分支，Compose 另配 RAG 的 `main`。
+
 技术支持人员在工作台打开工单后，可以核对订单、退款记录和渠道调用结果，查看相关手册及诊断依据。系统把建议回填到工单，退款的提交、查单和记账由 [API Portal](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split) 负责。
 
 [分库联调版源码](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split) · [RAG 知识库](https://github.com/wangyr1116/rag-qa-system) · [工单对照实验](docs/M4_HOLDOUT_EXPERIMENT_REPORT.md) · [模型调用与重试对照](https://github.com/wangyr1116/wangyr1116/blob/main/docs/refund-retry-comparison.md)
