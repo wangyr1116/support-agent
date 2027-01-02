@@ -2,6 +2,8 @@
 
 一笔退款提交超时，后台却显示任务完成。技术支持人员需要判断：请求是否发出？渠道有没有返回最终结果？其他退款是否也受影响？
 
+[工作台实拍](https://github.com/wangyr1116/wangyr1116/blob/main/assets/refund-workbench.png) · 临时沙箱提供 5 张退款工单和 7 个接口案例。可分别核对渠道超时、同额多笔退款、指定退款进度、重试标识冲突和退款归属。启动后，终端会给出同一笔超时退款的商家门户链接。
+
 工作台把任务、渠道响应和日志放在一条时间线上。支持人员可以自行核查，也可以启动 Agent 排障，查看每一步选择的工具和取得的证据，再决定是否同步原单或隔离复测。
 
 **两个演示入口**　[工单调查工作台](https://github.com/wangyr1116/support-agent/tree/delivery/refund-split#体验工作台)（18746）使用临时沙箱，演示追问、人工查单和隔离复测。[Docker Compose 联调](https://github.com/wangyr1116/api-portal/tree/delivery/refund-split#快速部署推荐)（18020）用于基础诊断、门户与知识库联调、数据恢复。两者均需 Support 和 Portal 的 `delivery/refund-split` 分支，Compose 另配 RAG 的 `main`。

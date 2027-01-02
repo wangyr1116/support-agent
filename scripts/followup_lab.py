@@ -145,8 +145,8 @@ def main():
                     idempotency_key="followup-test-" + str(n),
                 )[0]["refund_id"]
 
-            seed(1)
-            seed(2)
+            first = seed(1)
+            second = seed(2)
             agent = Path(__file__).resolve().parents[1]
             env = dict(
                 os.environ,
@@ -166,8 +166,24 @@ def main():
             if "--demo" in sys.argv:
                 from app.tickets import create_user_report
 
+                # Extra cases stay in the disposable demo database.
+                other = read(
+                    "SELECT refund_id FROM tickets WHERE ticket_kind='async_refund'"
+                )[0][0]
                 create_user_report(
-                    "同一订单申请了两次退款，想核对其中一笔的进度。", order_no=order
+                    "财务对账时，这个退款号在订单里查不到，帮忙看下退到哪单了？",
+                    order_no=order, refund_id=other,
+                )
+                create_user_report(
+                    "门店重试后返回了另一笔退款号，能帮忙核对这两次请求吗？",
+                    order_no=order, refund_id=first, idempotency_key="followup-test-2",
+                )
+                create_user_report(
+                    "客户还没收到第二笔 30 元退款，麻烦按退款号查下进度。",
+                    order_no=order, refund_id=second,
+                )
+                create_user_report(
+                    "同一单退了两次，都是 30 元，客户只收到一笔。另一笔到哪了？", order_no=order
                 )
                 from verify_channel_delivery import serve
 
@@ -175,6 +191,7 @@ def main():
                 with serve(m.channel_app) as channel:
                     m.CHANNEL_BASE_URL = channel
                     m.settle_channel_batch(0)
+                    print(f"商家门户 http://127.0.0.1:{p}/report?ticket={tid}", flush=True)
                     env["LAB_QUERY_TICKET"] = tid
                     sp.run(
                         [
