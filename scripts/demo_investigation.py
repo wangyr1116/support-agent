@@ -298,6 +298,9 @@ def runtime_check(ticket, now, *, model=False):
                 jobs[0][k]!=obs["job"][k] for k in ("job_id","status","attempts"))):
             return None
         assessment = assess_runtime(obs)
+        assessment["signals"] = dict(due=obs["job"]["due"], attempts=obs["job"]["attempts"],
+            worker_alive=obs["alive"], heartbeat_age_ms=obs["heartbeat_age_ms"],
+            delivery=[(r["status"],r["attempts"]) for r in obs["delivery"][:5]])
         if model and now["evidence"]["status"] not in ("succeeded","failed"):
             assessment["candidate"] = diagnose_runtime(obs)
             assessment["verified"] = (assessment["candidate"] == assessment["point"]
@@ -314,6 +317,45 @@ def record_check(ticket, turn, rid, passed):
         db.execute("DELETE FROM recovery_checks WHERE turn=? OR checked<unixepoch()-120",(turn,))
         if passed:
             db.execute("INSERT INTO recovery_checks VALUES(?,?,?,unixepoch())",(turn,ticket,rid))
+
+
+def investigate_pay(ticket_id,body,now):
+    if __package__:
+        from . import agent_case
+    else:
+        import agent_case
+    from refund_followup import read as load_ticket, report_resolver
+    ev=now["evidence"]
+    ticket=load_ticket("get_ticket",ticket_id=ticket_id)
+    issue=agent_case.safe_issue(ticket.get("description")) if ticket.get("ticket_id")==ticket_id else ""
+    data=dict(attempts=[],jobs=[],scope=None,answer="",agent_case=True)
+    if "revision" in ev and report_resolver:
+        data["peers"]=agent_case.peers(report_resolver(ticket_id),ev)
+    runtime=runtime_check(ticket_id,now) or {"recover":False,"notes":[]}
+
+    def read(tool,d):
+        if tool=="scope":
+            d["scope"]=explain(now,"","scope")["scope"]
+            return d["scope"].get("sample")
+        if tool=="logs":
+            d["log_events"]=[(r["event"],r.get("status"),r.get("http"))
+                for event in timeline(ticket_id,now) for r in event.get("logs",[])][:10]
+            return d["log_events"]
+        if tool=="channel":
+            d["attempts"]=now["snapshot"]["channel_rows"]
+            return d["attempts"]
+        d["jobs"]=now["snapshot"]["job_rows"]
+        d["signals"]=runtime.get("signals")
+        return d["jobs"]
+
+    agent_case.investigate(issue or "核对本笔退款的处理进度，排查异常并提出核查建议。",now,data,read)
+    fresh=bound(ticket_id,body)
+    if any(fresh["snapshot"][k]!=now["snapshot"][k] for k in ("job_rows","channel_rows")):
+        raise HTTPException(409,"调查期间原单发生变化，请刷新")
+    data.update(runtime=runtime,attempts=now["snapshot"]["channel_rows"],jobs=now["snapshot"]["job_rows"])
+    record_check(ticket_id,body.turn,ev["refund_id"],runtime["recover"])
+    data["review_id"]=remember(ticket_id,body.turn,now,data)
+    return data
 
 
 def inspect(ticket_id: str, body: Inspect):
@@ -336,6 +378,9 @@ def inspect(ticket_id: str, body: Inspect):
         if body.question:
             raise HTTPException(400)
         native = os.getenv("LAB_PLANNER") == "ark"
+        if (native and os.getenv("LAB_AUDIT")=="1" and demo_ticket(ticket_id)
+                and now["evidence"].get("order_no","").startswith("PAY-")):
+            return {"ok":True,"data":investigate_pay(ticket_id,body,now)}
         data = probe(now, choose_native if native else choose, ticket_id=ticket_id)
         data["provider"] = "ark" if native else "offline"
         if native and demo_ticket(ticket_id):

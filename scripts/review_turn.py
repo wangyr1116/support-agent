@@ -1,9 +1,9 @@
 """Short-lived, server-owned review context for the synthetic lab."""
 
 if __package__:
-    from . import conditional_audit as audit
+    from . import conditional_audit as audit, agent_case
 else:
-    import conditional_audit as audit
+    import conditional_audit as audit, agent_case
 
 import os
 import json
@@ -42,6 +42,9 @@ def remember(ticket, turn, now, data):
         "tools": data["trace"],
         "missing": data["missing"],
     }
+    if data.get("agent_case"):
+        initial["agent_case"]=True
+        initial["diagnosis"]=data["audit"].get("analysis")
     with lock:
         while sessions and (
             len(sessions) >= 128 or next(iter(sessions.values()))[0] < time.monotonic()
@@ -143,8 +146,9 @@ def investigate_turn(ticket, body, now, bound, timeline, explain):
     expiry, identity, initial, history = session
     q = body.question.strip()
     enabled = os.getenv("LAB_PLANNER") == "ark" and os.getenv("LAB_AUDIT") == "1"
-    reason = audit.trigger(q, now) if enabled else None
-    if (audit.WRITE.search(q) and not (enabled and audit.RISK.search(q))) or re.search(
+    guided=initial.get("agent_case",False)
+    reason = audit.trigger(q, now) if enabled and not guided else None
+    if (not guided and audit.WRITE.search(q) and not (enabled and audit.RISK.search(q))) or re.search(
         r"密码|密钥|@|[a-zA-Z0-9_-]{8,}|[0-9]{5,}", q
     ):
         raise HTTPException(400, "仅支持无敏感信息的沙箱追问")
@@ -171,8 +175,17 @@ def investigate_turn(ticket, body, now, bound, timeline, explain):
     data = explain(fresh, "", tool)
     if tool == "logs":
         data["timeline"] = timeline(ticket, fresh)
-    if reason:
-        data["audit"], answer = audit.assess(q, reason, fresh, data)
+    if guided:
+        if tool=="logs":
+            data["log_events"]=[(r["event"],r.get("status"),r.get("http"))
+                for e in data["timeline"] for r in e.get("logs",[])][:10]
+        result=agent_case.analyze(q,fresh,data)
+        draft=result.get("analysis")
+        answer=" ".join(draft[k] for k in ("analysis","gap","advice")) if draft else None
+        data["audit"]={k:v for k,v in result.items() if k!="items"}
+    if reason or guided:
+        if not guided:
+            data["audit"], answer = audit.assess(q, reason, fresh, data)
         latest = bound(ticket, body)
         if (
             latest["snapshot"]["channel_rows"] != data["attempts"]

@@ -919,6 +919,7 @@ function investigation(s,node){
   node.querySelector('[data-do]').parentElement.before(panel);
 
   panel.innerHTML=`<div class="statusline"><h3>排查退款异常</h3><button id="deep">${document.documentElement.dataset.mode==="rules"?"一键查证":"启动 Agent 排障"}</button></div>
+    ${document.documentElement.dataset.mode==='agent'?'<small class="muted">仅用模拟工单。排障会将问题描述与去标识记录发给模型。</small>':''}
     <div class="history" aria-live="polite"></div>
     <details hidden><summary>补充调查</summary><form><label for="challenge">复核这笔退款</label>
       <div class="row"><input id="challenge" style="flex:1;min-width:140px" maxlength="160" required placeholder="例如，提交超时，怎么又成功了？"><button class="secondary">补查</button></div>
@@ -1017,7 +1018,7 @@ function investigation(s,node){
       form.querySelector('small').textContent='追问和最近三轮摘要会发送给外部模型服务。仅输入合成问题，请勿填写个人信息。';
     }
     if(latest?.data.conditional_audit){
-      form.querySelector('small').textContent='普通查询直接答复，分析原因、核对冲突或评估操作风险时加审。追问与近期摘要会发送给外部模型服务，请只用合成数据。';
+      form.querySelector('small').textContent='模型根据追问补查记录，再复核解释。追问与近期摘要会发送给外部模型服务，请只用合成数据。';
     }
     const plain=text=>text.replace(/\b(submit_refund|query_refund|unknown|pending|succeeded|processing|failed|submit|query)\b/gi,w=>({submit_refund:'提交退款',query_refund:'查询退款进度',unknown:'结果未知',pending:'等待处理',succeeded:'已完成',processing:'处理中',failed:'失败',submit:'提交申请',query:'查单'})[w.toLowerCase()]);
     const follow=logs.filter(row=>row.manual==='review');
@@ -1056,17 +1057,18 @@ function investigation(s,node){
         retry_notice:['结果通知 · 回调投递未成功','渠道已受理（202）。模拟渠道投递记录显示通知在等待重试，商家尚未收到结果。','先查原单，再核对投递错误和重试记录。']
       };
       const finding=!terminal&&points[rt?.point];
-      const title=finding?finding[0]:oldTitle;
+      const insight=x.agent_case?x.audit?.analysis:null;
+      const title=x.agent_case?(insight?.title||'请人工核对原始记录'):(finding?finding[0]:oldTitle);
       const canRecover=state==='pending'&&rt?.recover===true&&(!rt.point||rt.point==='worker_stopped')&&waiting&&!x.attempts.length;
       const audit=x.audit;
       const diagnosis=audit?.result==='passed'
         ? audit.items.map(item=>'<p>'+(item.record?'<small class="muted">'+esc(item.record)+' </small>':'')+esc(plain(item.text))+'</p>').join('')
         : audit?'<p>未获得通过审核的诊断，请核对原始记录。</p>':explain(x);
       const badge=audit?audit.reason+' · '+(audit.result==='passed'?'证据复核通过':'待人工核实'):'';
-      const origin=rt?.verified?'Agent 判断 · 记录核对通过':rt?.candidate?'按业务记录核对 · 模型结论未确认':x.provider==='ark'?'调查结果':'规则查证';
+      const origin=x.agent_case?(insight?'Agent 分析':'人工复核'):rt?.verified?'Agent 判断 · 记录核对通过':rt?.candidate?'按业务记录核对 · 模型结论未确认':x.provider==='ark'?'调查结果':'规则查证';
       hist.innerHTML=`<div class="finding"><small>${esc(origin)} · ${esc(latest.time)}${audit?' · '+esc(badge):''}</small>
         <h3>${esc(title)}</h3>
-        ${finding?'<p>'+esc(finding[1])+'</p>':''}
+        ${insight?'<p>'+esc(insight.analysis)+'</p><p><b>还缺什么</b>　'+esc(insight.gap)+'</p><p><b>建议核查</b>　'+esc(insight.advice)+'</p>':finding?'<p>'+esc(finding[1])+'</p>':''}
         <details><summary>查看依据与运行记录</summary>
         ${rt?.candidate?'<p>模型初判 · '+esc(points[rt.candidate]?.[0]|| (rt.candidate==='uncertain'?'证据不足':'未取得有效判断'))+'</p>':''}
         ${rt?rt.notes.map(n=>'<p>'+esc(n)+'</p>').join(''):''}
@@ -1187,7 +1189,7 @@ function investigation(s,node){
   }
   form.onsubmit=event=>{
     event.preventDefault();
-    const q=form.querySelector('input').value.trim(), key=topic(q);
+    const q=form.querySelector('input').value.trim(), key=s.research.some(r=>r.data.agent_case)?'agent':topic(q);
     const msg=form.querySelector('small');
     if((key==='stop'&&!(s.research.some(r=>r.data.conditional_audit)&&/能否|能不能|可以|应该|要不要|是否|建议|需要/.test(q)))||(key==='unknown'&&!s.research.some(row=>row.data.review_id))){
       msg.textContent=key==='stop'?'这里只能核对记录，不能执行变更。':'目前可复核后台任务、渠道响应、日志时间和其他退款，请说明要查哪一项。';

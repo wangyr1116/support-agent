@@ -84,14 +84,17 @@ async function main() {
     const report=(await (await inspection).json()).data;
     if(live){
       console.log('conditional audit',report.conditional_audit, report.audit?.reason,report.audit?.result);
-      assert(report.conditional_audit && report.audit);
+      console.log(report.trace,report.errors, report.audit?.analysis, report.peers?.length);
+      assert(report.agent_case && report.conditional_audit && report.audit);
+      assert(report.peers?.length===1);
+      assert(report.audit.analysis?.advice && report.audit.analysis.gap);
       assert.equal(report.audit.result,'passed');
       assert.equal(report.audit.items[0].record,'E1');
       assert(report.audit.items.some(row=>row.record?.startsWith('E2.') && row.text.includes('504')));
       assert(report.trace.length<=4 && new Set(report.trace).size===report.trace.length);
     }
     await w.waitForSelector('.finding',{timeout:live?100000:15000});
-    if(live)assert((await w.locator('.finding').innerText()).includes('Agent 判断'));
+    if(live)assert((await w.locator('.finding').innerText()).includes('Agent 分析'));
     const initial=await w.locator('.finding h3').innerText();
     await w.click('.finding details:first-of-type summary');
     await p.fill('[aria-label="补充说明"]','这笔还需要等待多久？');
@@ -103,8 +106,15 @@ async function main() {
     await w.locator('#ticketList button').filter({hasText:id}).click();
     await w.getByText('补充调查',{exact:true}).click();
     await w.fill('#challenge','其他退款有影响吗？');
+    const follow=live?w.waitForResponse(r=>r.url().endsWith('/inspect') && r.request().postDataJSON()?.review_id,{timeout:75000}):null;
     await w.locator('#challenge').press('Enter');
-    await w.locator('.checks').getByText('其他退款有影响吗？',{exact:true}).waitFor();
+    if(follow){
+      const update=(await (await follow).json()).data;
+      console.log('follow-up',update.tool,update.audit?.result);
+      assert.equal(update.tool,'scope');
+      assert.equal(update.audit?.result,'passed');
+    }
+    await w.locator('.checks').getByText('其他退款有影响吗？',{exact:true}).waitFor({timeout:75000});
     assert(await w.locator('.finding details:first-of-type').evaluate(el=>el.open));
     await w.locator('#ticketList button').filter({hasNotText:id}).first().click();
     await w.locator('#ticketList button').filter({hasText:id}).click();
