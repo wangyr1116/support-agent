@@ -113,7 +113,7 @@
     #journey button{padding:5px 8px;font-size:12px}
     #journey .merchantLog{margin:6px 0;background:#f1f7f6;padding:6px 9px;border-radius:6px}
     #journey .merchantLog summary{font-weight:600}
-    #followHead .badge{margin-right:auto}
+    #followHead .badge{margin-right:auto} #followHead .badge:empty{display:none}
     .caseFooter{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:13px}
     .caseFooter .row{gap:8px}
     .caseFooter small{display:block;color:#52686a;font-size:13px;margin-bottom:8px}
@@ -205,7 +205,7 @@
   <section>
     <button id="toChat" class="secondary" style="margin-bottom:10px" hidden onclick="contact.scrollIntoView({block:'center'})">与商家沟通 ↓</button>
     <div class="card" id="follow">
-      <div class="row" id="followHead"><h2>退款续查</h2><span class="badge">只读</span></div>
+      <div class="row" id="followHead"><h2>退款核查</h2><span class="badge"></span></div>
       <div id="context">请选择工单</div>
       <div id="dialog" role="log" aria-live="polite"></div>
       <div id="controls"></div><div id="followNote" role="status"></div>
@@ -740,11 +740,11 @@ function draw(s){
   const t=tickets.find(x=>x.ticket_id===s.id);
   if(t?.ticket_kind==='user_api')return drawApi(s,t);
   el('dialog').hidden=false;el('context').hidden=false;
-  el('followHead').querySelector('h2').textContent='退款续查';
+  el('followHead').querySelector('h2').textContent='退款核查';
   el('context').textContent=t?.description || s.id;
   const chat=el('dialog'), box=el('controls'), r=s.reply;
   chat.replaceChildren();box.replaceChildren();
-  el('followHead').querySelector('.badge').textContent='只读';
+  el('followHead').querySelector('.badge').textContent='';
   if(t?.ticket_kind==='payment'){
     el('followHead').querySelector('h2').textContent='付款核对';
     el('proof').innerHTML='<div class="card">正在读取支付记录…</div>';

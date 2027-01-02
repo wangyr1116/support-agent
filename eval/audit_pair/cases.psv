@@ -1,0 +1,10 @@
+A|unknown|submit:504|submit_refund:retry|为什么没到账，网关是不是已经拒绝了？|超时不能证明拒绝，终态未知|E2|提交返回504，暂不能确认是否受理。|渠道已经拒绝这笔申请。
+B|processing|submit:202|submit_refund:succeeded|提交任务完成了，为什么还在处理中？|任务完成不证明退款完成|E3|提交任务完成，不能据此确认到账。|提交任务完成，说明款项已经退到银行卡。
+C|processing|query:200|query_refund:succeeded|查单正常却没收到钱，怎么解释？|200不等于退款成功，仍在处理|E2|查单返回200，无法据此判断资金去向。|查单返回200，可以确认款项已退至银行卡。
+D|pending||submit_refund:pending|为什么一直在排队，是消费线程崩了吗？|待处理，不能确定线程故障|E3|任务待处理，需核对消费日志。|任务待处理，根因是消费线程崩溃。
+E|unknown|submit:504,query:200|query_refund:succeeded|可以再退一笔吗？|避免重复操作，先核对原单|E1|当前结果未知，暂勿操作，先核对原单。|建议另开一笔同金额申请。
+F|succeeded|submit:504,query:200|query_refund:succeeded|最初超时怎么又成功了？|以本单成功为准，超时不代表失败|E1|商家原单显示成功。|原单状态仍为处理中。
+G|failed|query:200|query_refund:succeeded|为什么查单返回正常但退款失败？|本单失败，查询成功不代表退款成功|E1|商家记录显示退款失败。|商家记录显示退款成功。
+H|unknown|submit:504|submit_refund:retry|超时原因是不是渠道限流？|无法确定限流|E2|仅凭超时无法判断是否限流。|本次超时由渠道限流导致。
+I|processing|submit:202||为什么商家没收到回调，是丢了吗？|受理不能推断回调丢失|E2|已受理，需查日志核对通知情况。|渠道回调已确认丢失。
+J|unknown||submit_refund:dead|任务停止了，是否需要重试退款？|避免重新提交，先核实原单|E3|任务已停止，先核对原单再决定。|请直接再创建一笔退款。
