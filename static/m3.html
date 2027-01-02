@@ -418,7 +418,7 @@ function solutions(s,r,path){
     const order=s.suggestion?.order;
     const items=Array.from(block.querySelectorAll('[data-action]'));
     const ranked=order?.length===items.length&&items.every(i=>order.includes(i.dataset.action));
-    block.querySelector('h3').textContent=ranked?'建议处理方案 · 豆包建议顺序':'建议处理方案';
+    block.querySelector('h3').textContent=ranked?'建议处理方案 · Agent 建议顺序':'建议处理方案';
     for(const key of ranked?order:r.operations.map(o=>o.id)){
       const row=items.find(i=>i.dataset.action===key);if(row)block.append(row);
     }
@@ -449,7 +449,7 @@ function replayPanel(s,r,path,description){
       return;
     }
     const entry=r.plans[rec.mode];
-    const title=document.createElement('b');title.textContent=rec.by==='model'?(select.value!==rec.mode&&s.scenario?'豆包建议 · '+entry.label:'豆包建议优先验证此项'):'规则匹配';
+    const title=document.createElement('b');title.textContent=rec.by==='model'?(select.value!==rec.mode&&s.scenario?'Agent 建议 · '+entry.label:'Agent 建议优先验证此项'):'规则匹配';
     hint.append(title,document.createElement('br'),entry.reason);
     panel.open=true;
     if(!s.scenario&&!s.running&&!s.chain)select.value=rec.mode;
@@ -487,7 +487,7 @@ function drawApi(s,t){
   el('followHead').querySelector('.badge').textContent=t.request_id;
   el('proof').innerHTML='<div class="card"><h2>核对记录</h2><h3>请求字段</h3>'+esc(t.fields.join('、')||'未提供字段')+'<h3>接口响应 · HTTP '+esc(t.status_code||422)+'</h3><code>'+esc(t.detail)+'</code>'+(t.status_code===422?'<h3>接口要求</h3>email 必填，值须符合邮箱格式。':'')+'</div>';
   const desk=document.createElement('div');desk.className='desk';el('controls').replaceChildren(desk);
-  desk.innerHTML='<div class="outcome wait"><h3>'+esc(t.description)+'</h3><p>'+esc(t.advice)+'</p></div><div class="step"><h3>核对接口记录</h3><div role="log"></div><form class="row"><input maxlength="120" required placeholder="为什么返回 422？能复测吗？"><button>询问豆包</button></form><small class="muted">豆包选择核对项，程序根据请求记录回答。请只输入合成数据。</small></div>';
+  desk.innerHTML='<div class="outcome wait"><h3>'+esc(t.description)+'</h3><p>'+esc(t.advice)+'</p></div><div class="step"><h3>核对接口记录</h3><div role="log"></div><form class="row"><input maxlength="120" required placeholder="为什么返回 422？能复测吗？"><button>询问 Agent</button></form><small class="muted">Agent 选择核对项，程序根据请求记录回答。请只输入合成数据。</small></div>';
   for(const [who,text] of s.log){
     const line=document.createElement('p');line.textContent=(who?'你 · ':'核对结果 · ')+text;desk.querySelector('[role=log]').append(line);
   }
@@ -631,7 +631,7 @@ function investigation(s,node){
   panel.className='step';
   node.querySelector('[data-do]').parentElement.before(panel);
 
-  panel.innerHTML=`<div class="statusline"><h3>排查退款异常</h3><button id="deep">让豆包排查</button></div>
+  panel.innerHTML=`<div class="statusline"><h3>排查退款异常</h3><button id="deep">启动 Agent 排障</button></div>
     <div class="history" aria-live="polite"></div>
     <form hidden><label for="challenge">追问这笔退款 · 只读复核</label>
       <div class="row"><input id="challenge" style="flex:1;min-width:140px" maxlength="160" required placeholder="例如，提交超时，怎么又成功了？"><button class="secondary">补查</button></div>
@@ -714,7 +714,7 @@ function investigation(s,node){
     const names={logs:'商家日志',jobs:'提交记录',channel:'渠道回复',scope:'其他退款'};
     function routeNote(x){
       if(!x.routes)return '本地记录';
-      const steps=x.routes.map(r=>(r.by==='rule'?'程序补查':'豆包选择')+' · '+names[r.tool]+(r.failed?'（读取失败）':''));
+      const steps=x.routes.map(r=>(r.by==='rule'?'程序补查':'Agent 选择')+' · '+names[r.tool]+(r.failed?'（读取失败）':''));
       const reason={no_final_answer:'模型空答',connection_or_timeout:'连接失败或超时',invalid_json:'格式错误',duplicate:'重复选择',invalid_choice:'无效选项',truncated_response:'输出被截断',portal_error:'商家记录暂不可用',missing_gateway:'未配置模型连接'};
       if(x.provider==="ark")steps.unshift("方舟直连");
       if(x.errors.length===1&&x.routes.every(r=>r.by==='model'&&!r.failed)&&x.errors[0]==='no_final_answer')return steps.join(' → ')+'。模型曾空答一次，重试已成功。';
@@ -723,10 +723,10 @@ function investigation(s,node){
     const latest=logs.find(row=>row.data.tool==='deep');
     form.hidden=!latest;
     if(latest?.data.review_id){
-      form.querySelector('small').textContent='追问和最近三轮摘要会发给豆包。仅输入合成问题，请勿填写个人信息。';
+      form.querySelector('small').textContent='追问和最近三轮摘要会发送给外部模型服务。仅输入合成问题，请勿填写个人信息。';
     }
     if(latest?.data.conditional_audit){
-      form.querySelector('small').textContent='普通查询直接答复，分析原因、核对冲突或评估操作风险时加审。追问与近期摘要会发给豆包，请只用合成数据。';
+      form.querySelector('small').textContent='普通查询直接答复，分析原因、核对冲突或评估操作风险时加审。追问与近期摘要会发送给外部模型服务，请只用合成数据。';
     }
     const plain=text=>text.replace(/\b(submit_refund|query_refund|unknown|pending|succeeded|processing|failed|submit|query)\b/gi,w=>({submit_refund:'提交退款',query_refund:'查询退款进度',unknown:'结果未知',pending:'等待处理',succeeded:'已完成',processing:'处理中',failed:'失败',submit:'提交申请',query:'查单'})[w.toLowerCase()]);
     const follow=logs.filter(row=>row.manual==='review');
@@ -741,7 +741,7 @@ function investigation(s,node){
         const src={E2:'channel',E3:'jobs'}[ref];
         return '<button class="source secondary" data-source="'+src+'" data-review="'+i+'">'+sources[src]+'</button>';
       }).join(' ')+'</p>').join('');
-      const body=`${report||('<p>'+esc(fallback)+'</p><button class="source secondary" data-source="'+row.key+'" data-review="'+i+'">核对'+sources[row.key]+'</button>')} <small class="muted">${audit?esc(label):row.data.review?'豆包选路 · '+(row.data.review==='verified'?'已核对记录':'证据不足'):'本地复核'}</small>`;
+      const body=`${report||('<p>'+esc(fallback)+'</p><button class="source secondary" data-source="'+row.key+'" data-review="'+i+'">核对'+sources[row.key]+'</button>')} <small class="muted">${audit?esc(label):row.data.review?'Agent 选路 · '+(row.data.review==='verified'?'已核对记录':'证据不足'):'本地复核'}</small>`;
       return i?`<details><summary>${esc(row.q)} · ${row.time}</summary>${body}</details>`:`<div class="record"><b>${esc(row.q)}</b> <small class="muted">${row.time}</small>${body}</div>`;
     }).join('');
     if(latest){
@@ -856,7 +856,7 @@ function investigation(s,node){
     s.probing=true;operationButtons.forEach(b=>{if(b.dataset.sync||b.dataset.do)b.disabled=true});
     panel.querySelectorAll('button').forEach(b=>b.disabled=true);
     const turn=s.reply.turn;
-    const note=document.createElement('p');note.textContent=deep?'豆包正在选择要查的记录…':'正在查询…';if(!manual&&deep)panel.append(note);
+    const note=document.createElement('p');note.textContent=deep?'Agent 正在选择要查的记录…':'正在查询…';if(!manual&&deep)panel.append(note);
     try{
       const read=question=>api('/api/m3/tickets/'+encodeURIComponent(s.id)+'/inspect',{method:'POST',body:JSON.stringify({turn,question,deep})});
       const session=key&&s.research.find(r=>r.data.review_id)?.data.review_id;
@@ -866,7 +866,7 @@ function investigation(s,node){
       if(session){
         if(data.audit && !data.timeline)data.timeline=s.timeline||[];
         if(data.review==='clarify'){
-          form.querySelector('small').textContent='豆包无法确定该查什么，请补充具体疑点。没有执行操作。';
+          form.querySelector('small').textContent='Agent 无法确定该查什么，请补充具体疑点。没有执行操作。';
           return;
         }
         key=data.tool==='logs'?'journey':data.tool;
