@@ -56,6 +56,14 @@ flowchart TD
 | 证据与审核 | [条件审核](scripts/conditional_audit.py) · [时间线](scripts/demo_timeline.py) | [审核测试](scripts/test_conditional_audit.py) · [日志测试](scripts/test_merchant_logs.py) |
 | 操作与复测 | [操作筛选](scripts/action_registry.py) · [复测方案](scripts/replay_rules.json) | [规则测试](scripts/test_action_registry.py) · [工单操作](scripts/test_ticket_actions.py) |
 
+## 最新版工作台可靠性验证
+
+如果查单返回 HTTP 200，能推断另一笔订单的网关断电吗？在 20 条冻结合成用例中，19 条符合预设。漏过的这一条引用了真实存在的证据编号，但证据无法支持结论。
+
+其中 7 条复用同一份候选做离线配对。5 份错误建议中，规则拦截 3 份，模拟审核拒绝 1 份，漏放 1 份。2 份合理建议均获放行。这里验证的是程序行为，未测真实模型准确率。
+
+[结果与反例](eval/refund_v1/README.md) · [冻结工单](eval/refund_v1/cases.psv) · [复现脚本](eval/refund_v1/run.py) · [逐例记录](eval/refund_v1/trace.jsonl)
+
 ## 历史评测
 
 以下结果来自基础诊断与故障实验，不覆盖上面的多轮工作台。
