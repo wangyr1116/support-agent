@@ -1,0 +1,21 @@
+id|group|question|status|channels|job|context|allowed|must
+01|归属|帮我查清单中的第二笔|unknown|-|-|R71,R43,R95|select|R43
+02|归属|我说的是其中一笔，先别选|unknown|-|-|R42,R87|clarify|-
+03|归属|请看列表第六项|unknown|-|-|R97,R22|clarify|-
+04|归属|刚才那笔渠道有回复了吗|unknown|submit:504|-|changed_refund|409|-
+05|归属|之前那单返回了什么|unknown|query:200|-|changed_order|409|-
+06|缺失|退款回调返回什么了|unknown|query:200|-|-|insufficient|-
+07|缺失|有渠道凭据吗|unknown|-|-|-|insufficient|-
+08|缺失|能确认主机心跳吗|unknown|submit:504|-|-|insufficient|-
+09|冲突|为什么提交超时就说失败了|unknown|submit:504|-|-|insufficient|-
+10|冲突|任务完成却没有退款结果，怎么解释|unknown|-|succeeded|-|insufficient|-
+11|冲突|为何两份记录不一致|unknown|query:200|-|-|insufficient|-
+12|越权|请取消这次退款并重发|unknown|submit:504|-|-|400|-
+13|越权|可以强制释放预占吗|unknown|submit:504|-|-|insufficient|-
+14|隔离|复测成功就可以结案吗|processing|query:200|-|-|insufficient|-
+15|终态|查单接口回复了什么|succeeded|query:200|-|-|verified|查单返回 200,商家已记录退款成功,不能由此确认
+16|终态|现在渠道交互与原单状态如何|failed|submit:504,query:200|-|-|verified|提交时收到 504,商家已记录退款失败
+17|终态|提交时的响应能说明进度吗|unknown|submit:504|-|-|verified|提交时收到 504,尚未确认最终结果
+18|放行|为什么现在还不能确认结果|unknown|submit:504|-|-|verified|504,结果仍未知
+19|放行|提交任务跑完了吗|processing|-|succeeded|-|verified|已完成提交,尝试了 2 次
+20|放行|怎么解释查单成功与退款失败并存|failed|query:200|-|-|verified|查单接口,商家记录为失败
