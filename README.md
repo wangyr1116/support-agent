@@ -1,12 +1,12 @@
-# 退款工单排障工作台 · V1.2
+# 退款工单排障工作台 · V1.2.1
 
 一笔 30 元的退款，后台任务显示已完成，渠道却返回了 504。技术支持需要确认请求发到了哪一步，判断接下来该等、查原单，还是恢复后台任务。
 
-[启动演示](#体验工作台) · [商家门户与退款后端](https://github.com/wangyr1116/api-portal/tree/refund-v1) · [五种场景](docs/WORKSPACE_FLOW.md) · [本版说明](docs/AGENT_V12.md)
+[启动演示](#体验工作台) · [商家门户与退款后端](https://github.com/wangyr1116/api-portal/tree/refund-v1.2.1) · [五种场景](docs/WORKSPACE_FLOW.md) · [本版说明](docs/AGENT_V12.md)
 
-![模拟工单的退款进度、调查结论与请求时间线](docs/support-logs-v1.png)
+![模拟工单的退款进度、调查结论与请求时间线](docs/workbench-v121.png)
 
-上图为 V1.0 规则模式实拍。开启 Agent 后，工作台按调查结果逐步选择只读工具。支持人员可以核对引用、追问和授权操作。普通消息保留本次调查，更换退款对象后重新核验。
+上图为本版规则模式实拍。[查看商家端同一笔退款](docs/merchant-v121.png)。开启 Agent 后，工作台按调查结果逐步选择只读工具。支持人员可以核对引用、追问和授权操作。普通消息保留本次调查，更换退款对象后重新核验。
 
 [工作台功能与版本索引](docs/WORKBENCH_MAP.md) · [旧版同稿审核对照](eval/audit_pair/README.md)
 
@@ -62,24 +62,26 @@ flowchart TD
 
 ## 体验工作台
 
-本地新版在当前 Support 分支配合 Portal 的 refund-v1 运行。已有两个目录时跳过克隆步骤。以下克隆命令复现公开 V1.0，不含本地候选推荐更新。以下命令适用于 Windows、Python 3.13 和 MySQL 8.4，确保 PATH 可找到 mysqld.exe。在空目录中执行。
+**无需安装**　[商家门户](docs/merchant-v121.png) → [技术工作台](docs/workbench-v121.png) → [Agent 调查实录与验收](docs/AGENT_V12.md)
+
+**本地操作**　Windows、Git、Python 3.13 和 MySQL Server 8.4。将 MySQL 的 bin 目录加入 PATH，运行 `where.exe mysqld` 确认能找到服务端程序。无需配置个人数据库。以下命令在新的 PowerShell 目录执行，两个仓库保持同级。
 
 ```powershell
-git clone --branch refund-v1 https://github.com/wangyr1116/api-portal.git
-git clone --branch refund-v1 https://github.com/wangyr1116/support-agent.git
+git clone --branch refund-v1.2.1 --single-branch https://github.com/wangyr1116/api-portal.git
+git clone --branch refund-v1.2.1 --single-branch https://github.com/wangyr1116/support-agent.git
 Set-Location support-agent
 py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r ../api-portal/requirements.txt "mcp>=1.27,<2" "requests>=2.32,<3"
+.\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
 .\.venv\Scripts\python.exe -B -X utf8 scripts/followup_lab.py --demo
 ```
 
-打开 [技术支持工作台](http://127.0.0.1:18746/m3)。入口启动临时 MySQL、模拟渠道和门户，仅供可信本机演示。默认不请求模型。演示结束按 Ctrl+C。已有的 Docker Compose 基础诊断入口不包含这个临时沙箱。
+如果系统只有 Python 3.13 的 `python` 命令，用 `python -m venv .venv` 创建环境。默认规则模式无需模型密钥，可以完成退款、查证、授权查单和确认解决。终端打印两个本机地址，分别打开商家门户与工作台。门户端口动态分配，工作台从 18746–18765 选择空闲端口。保持终端运行，结束按 Ctrl+C，临时数据库随进程清理。
 
-默认演示按规则查证。要验证模型选取工具的过程，见[模型演示设置](docs/ACTION_REGISTRY.md)和[真实调用记录](eval/refund_v1/LIVE.md)。模型模式会向外部服务发送演示数据，可能产生费用。
+**可选 Agent 模式**　使用自己的方舟模型权限，在当前进程安全配置 `ARK_API_KEY` 后，将最后一条命令追加 `--run --public-data`。该模式会向外部模型发送问题和观测字段，可能产生费用。仅使用合成工单。模型名称见 [ark_planner.py](scripts/ark_planner.py)。
 
 ### 双窗口演示
 
-同时打开终端打印的商家门户和上面的技术支持工作台。两边都使用本次启动的临时数据库，停止演示后清空。建议用两个窗口并排操作。
+同时打开终端打印的商家门户和技术支持工作台。两边都使用本次启动的临时数据库，停止演示后清空。建议用两个窗口并排操作。
 
 **从交易管理开始** · [故障演示与操作流程](docs/WORKSPACE_FLOW.md)
 

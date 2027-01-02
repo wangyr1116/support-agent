@@ -23,9 +23,29 @@ def port():
         return s.getsockname()[1]
 
 
+def support_port():
+    requested = os.getenv("DEMO_SUPPORT_PORT")
+    for candidate in ([int(requested)] if requested else range(18746, 18766)):
+        if not 1024 <= candidate <= 65535:
+            raise SystemExit("DEMO_SUPPORT_PORT must be between 1024 and 65535")
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", candidate))
+            except OSError:
+                continue
+            return str(candidate)
+    raise SystemExit("工作台端口已被占用，请设置 DEMO_SUPPORT_PORT 后重试。")
+
+
 def main():
     if "--demo" not in sys.argv and "--chain" not in sys.argv:
         raise SystemExit("Use --demo")
+    if not exe.is_file():
+        raise SystemExit("请安装 MySQL Server 8.4 并将包含 mysqld.exe 的 bin 目录加入 PATH。")
+    if not (root / "api-portal/app/demo_flow.py").is_file():
+        raise SystemExit("请将 api-portal 与 support-agent 并排放置，并使用相同的演示版本。")
+    if "--demo" in sys.argv:
+        os.environ["DEMO_SUPPORT_PORT"] = support_port()
     ark_key = os.environ.pop("ARK_API_KEY", None)
     with tempfile.TemporaryDirectory() as tmp:
         dbport = port()
@@ -199,6 +219,7 @@ def main():
                 with serve(m.channel_app) as channel:
                     m.CHANNEL_BASE_URL = channel
                     m.settle_channel_batch(0)
+                    print("启动模式：" + ("Agent" if env.get("LAB_PLANNER")=="ark" else "规则（无需模型密钥）"), flush=True)
                     print(f"商家门户 http://127.0.0.1:{p}/", flush=True)
                     print(f"工作台 http://127.0.0.1:{env.get('DEMO_SUPPORT_PORT','18746')}/m3", flush=True)
                     env["DEMO_DIALOG_TOKEN"] = secret
